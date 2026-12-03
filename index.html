@@ -1522,7 +1522,7 @@ function sbMapTask_(r) {
 }
 function sbMapStudent_(r, isTeacher) {
     const s = { id: r.id, name: r.name, school: r.school, grade: r.grade, className: r.class_name || "", avatar: r.avatar || "" };
-    if (isTeacher) s.pwdPlain = ""; // Supabase 不保存可還原的密碼，老師端不再顯示學生密碼
+    if (isTeacher) s.pwdPlain = ""; // 實際密碼由 teacher_get_student_pins 另外帶入
     return s;
 }
 function sbMapCb_(r) {
@@ -1639,7 +1639,7 @@ async function sbFetchView_(profile) {
         }
     }
     const sinceIso = new Date(Date.now() - SB_LOG_KEEP_DAYS * 86400000).toISOString();
-    const [gRes, sRes, stRes, taskRows, cbRes, chRes, logRes, clRes, csRes] = await Promise.all([
+    const [gRes, sRes, stRes, taskRows, cbRes, chRes, logRes, clRes, csRes, pinRes] = await Promise.all([
         sb.from("grades").select("name,avatar,sort_order").order("sort_order").order("name"),
         sb.from("subjects").select("name,sort_order").order("sort_order").order("name"),
         sb.from("students").select("id,name,school,grade,class_name,avatar").order("id"),
@@ -1650,11 +1650,14 @@ async function sbFetchView_(profile) {
             ? sb.from("submit_log").select("*").gte("at", sinceIso).order("at", { ascending: false }).limit(SB_LOG_MAX)
             : Promise.resolve({ data: null, error: null }),
         sb.from("classes").select("id,name,sort_order").order("sort_order").order("name"),
-        sb.from("class_students").select("class_id,student_id")
+        sb.from("class_students").select("class_id,student_id"),
+        isTeacher ? sb.rpc("teacher_get_student_pins") : Promise.resolve({ data: null, error: null })
     ]);
 
     const gi = sbGradeInfo_(sbCheck_(gRes, "讀取年級失敗"));
     const students = sbCheck_(stRes, "讀取學生失敗").map(r => sbMapStudent_(r, isTeacher));
+    // 老師端：帶入本班學生目前的登入密碼（讀不到就維持「請重設」，不影響其他功能）
+    if (isTeacher && pinRes && !pinRes.error && pinRes.data) students.forEach(s => { if (pinRes.data[s.id]) s.pwdPlain = pinRes.data[s.id]; });
     if (!isTeacher && !students.some(s => s.id === profile.student_id)) throw sbUnauthorized_("找不到這位學生，可能已被老師刪除");
 
     const champions = chRes && chRes.error ? { weekStart: "", weekEnd: "", list: [] } : (chRes.data || { weekStart: "", weekEnd: "", list: [] });
