@@ -1789,7 +1789,18 @@ async function sbLogin_(body) {
 async function sbData_(body) {
     const profile = await sbProfile_();
     const since = typeof body.since === "string" ? body.since : "";
-    const sv = await sbServerVersion_();
+    let sv = await sbServerVersion_();
+    // 老師端：把「學生密碼」也算進版本號，學生改密碼或舊快取沒有密碼時都會重新載入
+    if (sv && profile.role === "teacher") {
+        let sig = "0";
+        try {
+            const pr = await sb.rpc("teacher_get_student_pins");
+            const txt = pr && !pr.error && pr.data ? JSON.stringify(pr.data) : "";
+            let h = 5381; for (let i = 0; i < txt.length; i++) h = ((h * 33) ^ txt.charCodeAt(i)) >>> 0;
+            sig = "p" + h.toString(36);
+        } catch (_) { /* 讀不到就維持原版本 */ }
+        sv = sv + "|" + sig;
+    }
     if (sv && since && since === sv) return { status: "success", unchanged: true, version: sv }; // 不必下載整份資料
     const view = await sbFetchView_(profile);
     const version = sv || sbVersion_(view);
