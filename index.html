@@ -177,6 +177,12 @@
         </div>
 
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2">
+            <h3 class="font-bold text-slate-800">學生登入班級代碼</h3>
+            <p class="text-xs text-slate-500">學生第一次登入要輸入所屬班級的 6 碼代碼，之後同一支手機會記住。代碼外流時可以重設。</p>
+            <button onclick="openClassCodeModal_()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-3 py-2 rounded-lg"><i class="fa-solid fa-qrcode mr-1"></i> 查看／重設各班代碼</button>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2">
             <h3 class="font-bold text-slate-800">全校備份</h3>
             <p class="text-xs text-slate-500">下載一個備份檔，內含所有年級、科目、班級、老師帳號、學生、作業考卷、聯絡簿與送審紀錄（不含密碼）。只有管理者可以下載。系統每週會提醒一次，請存到電腦或雲端硬碟；檔案含學生資料，請妥善保管。</p>
 <div id="backupStatus" class="text-xs font-bold rounded-lg px-3 py-2 bg-slate-50 text-slate-500">上次備份：讀取中…</div>
@@ -370,6 +376,9 @@
                 </div>
 
                 <div class="flex items-center space-x-2 w-full lg:w-auto justify-end">
+                    <button onclick="openClassCodeModal_()" class="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs px-3 py-2 rounded-lg font-bold transition" title="學生登入前要輸入的班級代碼">
+                        <i class="fa-solid fa-qrcode mr-1"></i> 班級代碼
+                    </button>
                     <button onclick="openTeacherPwdModal()" class="bg-slate-100 text-slate-600 hover:bg-slate-200 text-xs px-3 py-2 rounded-lg font-medium transition">
                         <i class="fa-solid fa-key mr-1"></i> 改老師密碼
                     </button>
@@ -991,13 +1000,22 @@
                     <i class="fa-solid fa-users-rectangle"></i>
                 </div>
                 <h3 class="text-base sm:text-lg font-bold text-slate-800">學生 / 家長驗證登入</h3>
-                <p class="text-xs text-slate-500">選擇學生姓名並輸入 4 位數密碼</p>
+                <p class="text-xs text-slate-500">輸入班級代碼，選擇學生姓名並輸入 4 位數密碼</p>
             </div>
             <div class="space-y-3">
-                <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">選擇班級</label>
-                    <select id="loginClassSelect" onchange="fillLoginStudents_()" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-bold"></select>
+                <div id="loginCodeWrap">
+                    <label class="block text-xs font-bold text-slate-600 mb-1">班級代碼</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="loginClassCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="請輸入老師給的 6 碼" onkeydown="if(event.key==='Enter') applyLoginClassCode_()" class="flex-1 min-w-0 text-center tracking-widest uppercase text-lg font-bold border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button type="button" onclick="applyLoginClassCode_()" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-white font-bold px-4 rounded-xl text-sm">確認</button>
+                    </div>
+                    <p id="loginCodeError" class="text-xs text-rose-500 mt-1 hidden"></p>
                 </div>
+                <div id="loginClassInfo" class="hidden flex items-center justify-between text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                    <span class="text-slate-600">班級：<b id="loginClassName" class="text-slate-800"></b></span>
+                    <button type="button" onclick="changeLoginClassCode_()" class="text-xs text-indigo-600 underline font-bold">換班級代碼</button>
+                </div>
+                <div id="loginStudentWrap" class="hidden space-y-3">
                 <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">選擇學生</label>
                     <select id="loginStudentSelect" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold"></select>
@@ -1006,6 +1024,7 @@
                     <label class="block text-xs font-bold text-slate-600 mb-1">4 位數個人密碼</label>
                     <input type="password" id="studentLoginPwdInput" maxlength="4" placeholder="請輸入4位數字" class="w-full text-center tracking-widest text-lg font-bold border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     <p id="studentLoginError" class="text-xs text-rose-500 text-center mt-1 hidden">密碼不正確！</p>
+                </div>
                 </div>
             </div>
             <div class="flex space-x-2 pt-2">
@@ -1557,12 +1576,9 @@ function sbGradeInfo_(rows) {
 
 /* ---------- 登入前：登入選單用的公開名單 ---------- */
 async function sbGetPublic_() {
-    const [g, s, st, cl, cs, tc] = await Promise.all([
+    const [g, s, tc] = await Promise.all([
         sbAnon.from("grades").select("name,avatar,sort_order").order("sort_order").order("name"),
         sbAnon.from("subjects").select("name,sort_order").order("sort_order").order("name"),
-        sbAnon.from("students").select("id,name,school,grade,class_name").order("id"),
-        sbAnon.from("classes").select("id,name,sort_order").order("sort_order").order("name"),
-        sbAnon.from("class_students").select("class_id,student_id"),
         sbAnon.rpc("list_teachers")
     ]);
     const gi = sbGradeInfo_(sbCheck_(g, "讀取年級失敗"));
@@ -1572,9 +1588,10 @@ async function sbGetPublic_() {
         subjects: sbCheck_(s, "讀取科目失敗").map(x => x.name),
         grades: gi.grades,
         gradeAvatars: gi.gradeAvatars,
-        students: sbCheck_(st, "讀取學生名單失敗").map(r => sbMapStudent_(r, false)),
-        classes: sbCheck_(cl, "讀取班級失敗").map(c => ({ id: c.id, name: c.name })),
-        classStudents: sbCheck_(cs, "讀取班級名單失敗").map(r => ({ classId: r.class_id, studentId: r.student_id })),
+        // 學生名單不再公開：學生登入前要先輸入班級代碼（action=classRoster）
+        students: [],
+        classes: [],
+        classStudents: [],
         teachers: sbCheck_(tc, "讀取老師名單失敗").map(r => ({ loginId: r.login_id, name: r.display_name, classId: r.class_id || "", className: r.class_name || "" }))
     };
 }
@@ -1812,6 +1829,32 @@ async function sbData_(body) {
 async function sbPing_() {
     try { await sb.rpc("student_ping"); } catch (_) { /* 回報失敗不影響使用 */ }
     return { status: "success" };
+}
+async function sbClassRoster_(body) {
+    const { data, error } = await sbAnon.rpc("class_roster", { p_code: String(body.code || "") });
+    if (error) throw sbErr_(error, "讀取班級名單失敗");
+    return Object.assign({ status: "success" }, data || { ok: false, reason: "invalid" });
+}
+async function sbClassCode_(body) {
+    const pf = await sbProfile_();
+    const op = body.op === "reset" ? "reset" : "get";
+    let res;
+    if (pf.role === "admin") {
+        res = op === "reset" ? await sb.rpc("admin_reset_class_code", { p_class: String(body.classId || "") }) : await sb.rpc("admin_get_class_codes");
+    } else if (pf.role === "teacher") {
+        res = op === "reset" ? await sb.rpc("teacher_reset_class_code") : await sb.rpc("teacher_get_class_code");
+    } else {
+        throw sbUnauthorized_();
+    }
+    if (res.error) throw sbErr_(res.error, "班級代碼讀取失敗");
+    const list = Array.isArray(res.data) ? res.data : (res.data ? [res.data] : []);
+    return { status: "success", list: list, isAdmin: pf.role === "admin" };
+}
+/* 老師「加入現有學生」與新增學生的重複檢查：全校學生名單（需登入老師） */
+async function sbGetSchoolIndex_() {
+    const { data, error } = await sb.rpc("teacher_school_students");
+    if (error) throw sbErr_(error, "讀取全校學生失敗");
+    return data || { students: [], classes: [], classStudents: [] };
 }
 async function sbOnline_() {
     const { data, error } = await sb.rpc("teacher_get_online");
@@ -2208,6 +2251,8 @@ async function gasPost_(action, bodyObj) {
         case "login": return sbLogin_(body);
         case "data": return sbData_(body);
         case "ping": return sbPing_(body);
+        case "classRoster": return sbClassRoster_(body);
+        case "classCode": return sbClassCode_(body);
         case "online": return sbOnline_(body);
         case "logout": return sbLogout_(body);
         case "patch": return sbPatch_(body);
@@ -6280,20 +6325,70 @@ function toggleAdminLogin_() { prepTeacherLogin_(!window._adminLoginMode); docum
 /* 學生登入選單：姓名遮字（maskName_ 沿用正式版：第二個字改 O）、不顯示學校 */
 function loginStudentLabel_(s) { return [maskName_(s.name), s.grade].filter(Boolean).join(" "); }
 function fillLoginStudents_() {
-    const cid = document.getElementById("loginClassSelect").value;
-    const ids = new Set(((window.appData.classStudents) || []).filter(x => x.classId === cid).map(x => x.studentId));
-    const list = sortStudentsByGradeSchool_(window.appData.students.filter(s => ids.has(s.id)));
+    const r = window._loginRoster;
+    const list = r ? sortStudentsByGradeSchool_(r.students || []) : [];
     document.getElementById("loginStudentSelect").innerHTML = list.length
-        ? list.map(s => `<option value="${s.id}">${_esc(loginStudentLabel_(s))}</option>`).join("")
+        ? list.map(s => `<option value="${_esc(s.id)}">${_esc(loginStudentLabel_(s))}</option>`).join("")
         : `<option value="">（這個班還沒有學生）</option>`;
 }
-function openStudentLoginModal() {
-    const classes = (window.appData.classes) || [];
-    document.getElementById("loginClassSelect").innerHTML = classes.map(c => `<option value="${_esc(c.id)}">${_esc(c.name)}</option>`).join("");
+const LOGIN_CODE_KEY_ = "jx-class-code";
+function showLoginCodeError_(msg) {
+    const el = document.getElementById("loginCodeError");
+    el.innerText = msg || "";
+    el.classList.toggle("hidden", !msg);
+}
+function showLoginRoster_(r) {
+    window._loginRoster = r;
+    document.getElementById("loginClassName").innerText = (r.class && r.class.name) || "";
+    document.getElementById("loginCodeWrap").classList.add("hidden");
+    document.getElementById("loginClassInfo").classList.remove("hidden");
+    document.getElementById("loginStudentWrap").classList.remove("hidden");
     fillLoginStudents_();
+}
+function changeLoginClassCode_() {
+    window._loginRoster = null;
+    try { localStorage.removeItem(LOGIN_CODE_KEY_); } catch (_) {}
+    document.getElementById("loginStudentWrap").classList.add("hidden");
+    document.getElementById("loginClassInfo").classList.add("hidden");
+    document.getElementById("loginCodeWrap").classList.remove("hidden");
+    const inp = document.getElementById("loginClassCode");
+    inp.value = "";
+    showLoginCodeError_("");
+    setTimeout(() => inp.focus(), 50);
+}
+async function applyLoginClassCode_(silent) {
+    const code = String(document.getElementById("loginClassCode").value || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) { if (!silent) showLoginCodeError_("請輸入 6 碼的班級代碼"); return false; }
+    showLoginCodeError_("");
+    showBusy_("確認班級中…");
+    try {
+        const r = await gasPost_("classRoster", { code: code });
+        if (r && r.ok) {
+            try { localStorage.setItem(LOGIN_CODE_KEY_, code); } catch (_) {}
+            showLoginRoster_(r);
+            return true;
+        }
+        try { localStorage.removeItem(LOGIN_CODE_KEY_); } catch (_) {}
+        showLoginCodeError_(r && r.reason === "locked" ? "輸入錯誤次數太多，請 10 分鐘後再試" : (silent ? "班級代碼已更新，請向老師拿新的代碼" : "班級代碼不正確"));
+        return false;
+    } catch (e) {
+        showLoginCodeError_("連線失敗，請檢查網路後再試一次");
+        return false;
+    } finally { hideBusy_(); }
+}
+function openStudentLoginModal() {
+    window._loginRoster = null;
+    document.getElementById("loginStudentWrap").classList.add("hidden");
+    document.getElementById("loginClassInfo").classList.add("hidden");
+    document.getElementById("loginCodeWrap").classList.remove("hidden");
+    document.getElementById("loginClassCode").value = "";
+    showLoginCodeError_("");
     document.getElementById("studentLoginPwdInput").value = "";
     document.getElementById("studentLoginError").classList.add("hidden");
     openModal("studentLoginModal");
+    let saved = "";
+    try { saved = localStorage.getItem(LOGIN_CODE_KEY_) || ""; } catch (_) {}
+    if (saved) { document.getElementById("loginClassCode").value = saved; applyLoginClassCode_(true); }
 }
 
 /* ----- 學生端：每個班一個分頁 ----- */
@@ -6438,8 +6533,8 @@ async function openAddExistingModal_() {
     document.getElementById("addExistingErr").classList.add("hidden");
     openModal("addExistingModal");
     try {
-        const pub = await sbGetPublic_();
-        window._allSchoolStudents = pub.students;
+        const pub = await sbGetSchoolIndex_();
+        window._allSchoolStudents = pub.students || [];
     } catch (e) { window._allSchoolStudents = []; }
     renderAddExisting_();
 }
@@ -6804,7 +6899,7 @@ function askChoice_(title, bodyHtml, buttons) {
 const _normName_ = s => String(s || "").replace(/\s+/g, "").toLowerCase();
 async function schoolStudentIndex_() {
     try {
-        const pub = await sbGetPublic_();
+        const pub = await sbGetSchoolIndex_();
         const clsName = Object.fromEntries((pub.classes || []).map(c => [c.id, c.name]));
         const inClasses = {};
         (pub.classStudents || []).forEach(x => { (inClasses[x.studentId] = inClasses[x.studentId] || []).push(clsName[x.classId] || "其他班"); });
@@ -6989,6 +7084,55 @@ function styleUserInfo_() {
         document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
     });
 })();
+    </script>
+
+    <script>
+/* ==================== 班級代碼：老師看自己班、管理者看全部 ==================== */
+async function openClassCodeModal_() {
+    let box = document.getElementById("classCodeModal");
+    if (!box) {
+        box = document.createElement("div");
+        box.id = "classCodeModal";
+        box.className = "fixed inset-0 z-[10001] flex items-center justify-center bg-slate-900/50 p-4";
+        box.innerHTML = '<div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200 space-y-3 max-h-[85vh] overflow-y-auto">' +
+            '<div class="flex items-center justify-between"><h3 class="font-bold text-slate-800">學生登入班級代碼</h3><button type="button" id="classCodeClose" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button></div>' +
+            '<p class="text-xs text-slate-500">請把代碼告訴學生。學生第一次登入輸入一次，同一支手機之後會自動記住。</p>' +
+            '<div id="classCodeBody" class="space-y-2 text-sm"></div></div>';
+        document.body.appendChild(box);
+        box.addEventListener("click", e => { if (e.target === box) box.classList.add("hidden"); });
+        box.querySelector("#classCodeClose").addEventListener("click", () => box.classList.add("hidden"));
+    }
+    box.classList.remove("hidden");
+    await refreshClassCodes_();
+}
+async function refreshClassCodes_(res) {
+    const body = document.getElementById("classCodeBody");
+    try {
+        if (!res) { body.innerHTML = '<div class="text-slate-400 text-center py-3">讀取中…</div>'; res = await gasPost_("classCode", { op: "get" }); }
+        const list = (res && res.list) || [];
+        body.innerHTML = list.length ? list.map(c =>
+            '<div class="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2">' +
+            '<div><div class="text-xs text-slate-500">' + _esc(c.name) + '</div><div class="text-2xl font-bold tracking-widest font-mono text-slate-800">' + _esc(c.code) + '</div></div>' +
+            '<div class="flex flex-col gap-1">' +
+            '<button type="button" data-copy="' + _esc(c.code) + '" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg">複製</button>' +
+            '<button type="button" data-reset="' + _esc(c.id) + '" data-name="' + _esc(c.name) + '" class="bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold px-3 py-1.5 rounded-lg">重設</button>' +
+            '</div></div>').join("") : '<div class="text-slate-400 text-center py-3">目前沒有班級</div>';
+        body.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+            try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "已複製"; setTimeout(() => b.textContent = "複製", 1500); } catch (_) { alert("請手動記下代碼：" + b.dataset.copy); }
+        });
+        body.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => {
+            if (!confirm("確定要重設「" + b.dataset.name + "」的班級代碼嗎？\n\n舊代碼會馬上失效。已經登入的學生不受影響，但新的手機或清除過資料的手機，要輸入新代碼才能登入。")) return;
+            b.disabled = true;
+            try {
+                const r = await gasPost_("classCode", { op: "reset", classId: b.dataset.reset });
+                if (!r || r.status !== "success") throw new Error((r && r.message) || "重設失敗");
+                await refreshClassCodes_();
+            } catch (e) { alert("重設失敗：" + (e.message || e)); b.disabled = false; }
+        });
+    } catch (e) {
+        body.innerHTML = '<div class="text-rose-500 text-center py-3">讀取失敗：' + _esc(e.message || e) + '</div>';
+    }
+}
     </script>
 </body>
 </html>
