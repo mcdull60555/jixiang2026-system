@@ -4910,6 +4910,7 @@ function renderStudentsCards() {
         const kpiThis = getStudentKpi(s.id, 'this');
         const kpiLast = getStudentKpi(s.id, 'last');
         const kpiAll = getStudentKpi(s.id, 'all');
+        const pwdText = s.pwdPlain ? escHtml_(s.pwdPlain) : "";
 
         return `
             <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300 transition space-y-3">
@@ -4926,6 +4927,9 @@ function renderStudentsCards() {
                             <p class="text-xs text-slate-400">${escHtml_(s.school)} · ${escHtml_(s.grade)} ${escHtml_(s.className || '')}</p>
                         </div>
                     </div>
+                    ${pwdText
+                        ? `<span class="bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded-full font-mono" title="學生登入密碼">密碼: ${pwdText}</span>`
+                        : `<span class="bg-slate-100 text-slate-400 text-[10px] font-bold px-2 py-0.5 rounded-full" title="舊密碼無法還原，請到「編輯」重設密碼、按「全部密碼設為 0000」，或由學生自行修改一次後，這裡就會顯示">密碼: 請重設</span>`}
                 </div>
 
                 <div class="flex justify-between items-center text-xs text-slate-500 pt-2 border-t border-slate-100">
@@ -5004,9 +5008,9 @@ function openEditStudentModal(id) {
     document.getElementById("studentNameInput").value = student.name;
     document.getElementById("studentSchoolInput").value = student.school;
     document.getElementById("studentClassInput").value = student.className || "";
-    // 老師端不顯示學生密碼；留空＝不變更
-    document.getElementById("studentPwdInput").value = "";
-    document.getElementById("studentPwdInput").placeholder = "留空＝不變更密碼；輸入 4 位數字＝重設";
+    // 老師端看得到目前密碼；舊資料（只有雜湊）還原不了，留空＝不變更
+    document.getElementById("studentPwdInput").value = student.pwdPlain || "";
+    document.getElementById("studentPwdInput").placeholder = student.pwdPlain ? "4位數字" : "舊密碼無法還原，留空＝不變更";
 
     const gradeSelect = document.getElementById("studentGradeInput");
     gradeSelect.innerHTML = teacherGrades_().map(g => `<option value="${escHtml_(g)}">${escHtml_(g)}</option>`).join('');
@@ -5052,7 +5056,7 @@ async function saveStudentRaw_() {
             student.className = className;
             student.avatar = avatar;
             // 沒改（或留空）就不帶密碼，後端會保留原本的密碼
-            student.pwd = pwd ? pwd : "";
+            student.pwd = (pwd && pwd !== (student.pwdPlain || "")) ? pwd : "";
             target = student;
         }
     } else {
@@ -5072,6 +5076,7 @@ async function saveStudentRaw_() {
     closeModal("studentModal");
     const ok = await window.saveData();
     if (target) {
+        if (ok && pwd) target.pwdPlain = pwd; // 存檔成功才在老師端顯示新密碼
         delete target.pwd;                    // 送出用的欄位不留在前端
         if (ok) window.renderRoleView();
     }
@@ -5085,6 +5090,7 @@ async function resetSelectedStudentPwdsToDefault() {
     list.forEach(st => { st.pwd = DEFAULT_STUDENT_PWD; });
     const ok = await window.saveData();
     list.forEach(st => {
+        if (ok) st.pwdPlain = DEFAULT_STUDENT_PWD;
         delete st.pwd;
     });
     if (ok) {
@@ -5154,6 +5160,7 @@ async function saveBatchStudentsRaw_() {
     closeModal("batchAddStudentModal");
     const ok = await window.saveData();
     created.forEach(s => {
+        if (ok) s.pwdPlain = s.pwd; // 存檔成功才在老師端顯示
         delete s.pwd;               // 送出用的欄位不留在前端
     });
     if (ok) {
