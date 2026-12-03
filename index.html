@@ -2197,14 +2197,6 @@ async function gasPost_(action, bodyObj) {
     }
 }
 
-/* 測試版標示：避免和正式版搞混 */
-document.addEventListener("DOMContentLoaded", () => {
-    document.title = "【正式資料演練】" + document.title;
-    const tag = document.createElement("div");
-    tag.textContent = "Supabase 正式資料・演練中";
-    tag.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99999;background:#059669;color:#fff;font:700 11px/1 sans-serif;padding:6px 10px;border-radius:999px;opacity:.9;pointer-events:none";
-    document.body.appendChild(tag);
-});
     </script>
 
     <!-- ==================== Google 雲端資料庫 SDK 串接模組 ==================== -->
