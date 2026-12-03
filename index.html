@@ -1808,6 +1808,17 @@ async function sbData_(body) {
     return { status: "success", data: view, version: version };
 }
 
+/* ---------- 上線狀態：學生定時回報、老師讀取本班「正在上線」的學生 ---------- */
+async function sbPing_() {
+    try { await sb.rpc("student_ping"); } catch (_) { /* 回報失敗不影響使用 */ }
+    return { status: "success" };
+}
+async function sbOnline_() {
+    const { data, error } = await sb.rpc("teacher_get_online");
+    if (error) throw sbErr_(error, "讀取上線狀態失敗");
+    return { status: "success", list: Array.isArray(data) ? data : [] };
+}
+
 async function sbLogout_(body) {
     // 畫面程式切換身分時，會對「剛被取代的舊 token」呼叫 logout；那種情況不能把新登入的身分登出
     if (body && body.token && body.token === _sbPrevToken) return { status: "success" };
@@ -2196,6 +2207,8 @@ async function gasPost_(action, bodyObj) {
     switch (action) {
         case "login": return sbLogin_(body);
         case "data": return sbData_(body);
+        case "ping": return sbPing_(body);
+        case "online": return sbOnline_(body);
         case "logout": return sbLogout_(body);
         case "patch": return sbPatch_(body);
         case "changePwd": return sbChangePwd_(body);
@@ -6220,11 +6233,20 @@ function scheduleStudentPoll_() {
     }, STUDENT_SYNC_INTERVAL_MS + Math.random() * 5000);
 }
 
+let _studentPingTimer = null;
+function studentPing_() {
+    if (document.hidden || currentRole !== "student" || !loggedInStudentId) return;
+    gasPost_("ping", {}).catch(() => {});
+}
 function startStudentRealtimeSync() {
     if (studentRealtimeTimer) clearTimeout(studentRealtimeTimer);
     scheduleStudentPoll_();
+    // 讓老師端看得到誰正在上線（分頁在前景才回報，每 30 秒一次）
+    studentPing_();
+    if (_studentPingTimer) clearInterval(_studentPingTimer);
+    _studentPingTimer = setInterval(studentPing_, 30000);
     document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) pollStudentRealtimeData(); // 切回分頁時立刻同步一次
+        if (!document.hidden) { pollStudentRealtimeData(); studentPing_(); } // 切回分頁時立刻同步一次
     });
     // 還有勾了沒送出的項目就關閉/重整頁面時，提醒一下
     window.addEventListener("beforeunload", (e) => {
@@ -6900,6 +6922,72 @@ function styleUserInfo_() {
     window.addEventListener("resize", schedule);
     document.addEventListener("click", () => setTimeout(schedule, 80), true);
     ["filterStudent", "filterTaskItem"].forEach(id => document.getElementById(id)?.addEventListener("change", syncQuickStudentSelect_));
+})();
+    </script>
+
+    <script>
+/* ==================== 老師端：右下角「正在上線的學生」 ==================== */
+(function () {
+    let box = null, listEl = null, countEl = null, open = false, timer = null, busy = false;
+    let online = [], receivedAt = 0;
+
+    function fmt(sec) {
+        const m = Math.floor(sec / 60);
+        if (m < 1) return "剛上線";
+        if (m < 60) return m + " 分鐘";
+        return Math.floor(m / 60) + " 小時 " + (m % 60) + " 分";
+    }
+    function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+    function build() {
+        if (box) return;
+        box = document.createElement("div");
+        box.id = "onlineBox";
+        box.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:45;font-family:inherit;display:none;flex-direction:column;align-items:flex-end;gap:6px";
+        box.innerHTML =
+            '<div id="onlineList" style="display:none;min-width:190px;max-width:260px;max-height:50vh;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 10px;font-size:12px;color:#334155"></div>' +
+            '<button id="onlineBtn" type="button" style="background:#059669;color:#fff;border:0;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.2);cursor:pointer">🟢 <span id="onlineCount">0</span> 人在線</button>';
+        document.body.appendChild(box);
+        listEl = box.querySelector("#onlineList");
+        countEl = box.querySelector("#onlineCount");
+        box.querySelector("#onlineBtn").addEventListener("click", () => { open = !open; render(); });
+    }
+
+    function render() {
+        if (!box) return;
+        const shouldShow = typeof currentRole !== "undefined" && currentRole === "teacher" && typeof isTeacherLoggedIn !== "undefined" && isTeacherLoggedIn;
+        box.style.display = shouldShow ? "flex" : "none";
+        if (!shouldShow) return;
+        const extra = Math.max(0, Math.round((Date.now() - receivedAt) / 1000));
+        countEl.textContent = online.length;
+        listEl.style.display = open ? "block" : "none";
+        if (!open) return;
+        listEl.innerHTML = online.length
+            ? '<div style="font-weight:700;margin-bottom:4px">目前在線的學生</div>' + online.map(o =>
+                '<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid #f1f5f9"><span>' + esc(o.name) + '</span><span style="color:#059669;font-weight:700;white-space:nowrap">' + fmt((o.seconds || 0) + extra) + '</span></div>').join("")
+            : '<div style="color:#94a3b8">目前沒有學生在線上</div>';
+    }
+
+    async function poll() {
+        const isT = typeof currentRole !== "undefined" && currentRole === "teacher" && typeof isTeacherLoggedIn !== "undefined" && isTeacherLoggedIn;
+        build();
+        if (!isT) { render(); return; }
+        if (busy || document.hidden) return;
+        busy = true;
+        try {
+            const r = await gasPost_("online", {});
+            if (r && r.status === "success") { online = r.list || []; receivedAt = Date.now(); }
+        } catch (_) { /* 讀不到就維持上一次的畫面 */ }
+        finally { busy = false; render(); }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        build();
+        poll();
+        timer = setInterval(poll, 20000);
+        setInterval(render, 30000);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+    });
 })();
     </script>
 </body>
