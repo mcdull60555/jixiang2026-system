@@ -5969,11 +5969,14 @@ function renderStudentDashboardContentRaw_() {
         return true;
     });
 
-    // 排序：最上面是「老師審核後需重新送審」，接著未完成、待訂正，已完成的放在最下面（同一組維持原本順序）
-    const studentStatusRank = t => needsResubmit_(t) ? 0 : (t.teacherStatus === "已完成" ? 3 : (t.teacherStatus === "待訂正" ? 2 : 1));
+    // 排序：未完成的在上面、老師審核已完成的放在最下面；兩組各自依發布日期由早到晚（同日維持原本順序）
+    const studentStatusRank = t => (t.teacherStatus === "已完成" ? 1 : 0);
     filteredTasks = filteredTasks
         .map((t, i) => ({ t, i }))
-        .sort((a, b) => (studentStatusRank(a.t) - studentStatusRank(b.t)) || (a.i - b.i))
+        .sort((a, b) =>
+            (studentStatusRank(a.t) - studentStatusRank(b.t)) ||
+            String(a.t.date || "").localeCompare(String(b.t.date || "")) ||
+            (a.i - b.i))
         .map(x => x.t);
 
     const hwContainer = document.getElementById("homeworkListContainer");
