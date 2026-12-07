@@ -4651,7 +4651,7 @@ function openSingleEditDispatchModal(idsStr) {
     subSelect.value = sampleTask.subject;
 
     const gradeSelect = document.getElementById("singleEditGradeSelect");
-    gradeSelect.innerHTML = (window.appData.grades || []).map(g => `<option value="${escHtml_(g)}">${escHtml_(g)}</option>`).join('');
+    gradeSelect.innerHTML = teacherGrades_().map(g => `<option value="${escHtml_(g)}">${escHtml_(g)}</option>`).join('');
 
     const assignedStudentIds = window.appData.tasks.filter(t => ids.includes(t.id)).map(t => t.studentId);
     const targetSelect = document.getElementById("singleEditAssignTarget");
@@ -4778,7 +4778,7 @@ function openBatchEditDispatchModal() {
         (window.appData.subjects || []).map(s => `<option value="${escHtml_(s)}">${escHtml_(s)}</option>`).join('');
 
     const targetGradeSelect = document.getElementById("batchTargetGradeSelect");
-    targetGradeSelect.innerHTML = (window.appData.grades || []).map(g => `<option value="${escHtml_(g)}">${escHtml_(g)}</option>`).join('');
+    targetGradeSelect.innerHTML = teacherGrades_().map(g => `<option value="${escHtml_(g)}">${escHtml_(g)}</option>`).join('');
 
     document.getElementById("batchEditDateInput").value = "";
     document.getElementById("batchEditTitleInput").value = "";
@@ -5448,7 +5448,7 @@ function gradeOfStudent_(id) {
 }
 function setupGradePick_(bar, getCbs, scopeEl) {
     if (!bar) return;
-    const grades = (window.appData.grades || []).filter(g => (window.appData.students || []).some(s => s.grade === g));
+    const grades = teacherGrades_().filter(g => (window.appData.students || []).some(s => s.grade === g));
     bar.innerHTML = grades.length
         ? grades.map(g => `<button type="button" class="grade-pick border border-indigo-200 rounded-lg px-2 py-0.5 text-[11px] font-bold" data-grade="${escHtml_(g)}">${escHtml_(g)}</button>`).join("")
         : '<span class="text-slate-400">尚無年級</span>';
@@ -5615,7 +5615,7 @@ function openAssignTaskModal() {
     addAssignDayBlock_(localDateStr_());
 
     const gradeSelect = document.getElementById("taskGradeSelect");
-    gradeSelect.innerHTML = (window.appData.grades || []).map(g => `<option value="${escHtml_(g)}">${escHtml_(g)}</option>`).join('');
+    gradeSelect.innerHTML = teacherGrades_().map(g => `<option value="${escHtml_(g)}">${escHtml_(g)}</option>`).join('');
 
     renderAssignTaskStudentCheckboxes();
     setupGradePick_(document.getElementById("taskGradePick"), () => [...document.querySelectorAll(".task-st-cb")], document.getElementById("multiStudentContainer"));
@@ -5653,7 +5653,7 @@ function addDynamicTaskRow(container, preset) {
     const rowId = "task_row_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4);
 
     const subjectsOptions = (window.appData.subjects || []).map(s => `<option value="${escHtml_(s)}">${escHtml_(s)}</option>`).join('');
-    const gradeChips = (window.appData.grades || []).map(g => `<label class="inline-flex items-center gap-1 border border-slate-200 rounded-lg px-2 py-1 bg-white cursor-pointer"><input type="checkbox" class="row-g rounded" value="${escHtml_(g)}"><span>${escHtml_(g)}</span></label>`).join('') || '<span class="text-slate-400">尚未建立年級</span>';
+    const gradeChips = teacherGrades_().map(g => `<label class="inline-flex items-center gap-1 border border-slate-200 rounded-lg px-2 py-1 bg-white cursor-pointer"><input type="checkbox" class="row-g rounded" value="${escHtml_(g)}"><span>${escHtml_(g)}</span></label>`).join('') || '<span class="text-slate-400">尚未建立年級</span>';
     const studentChips = (window.appData.students || []).map(s => `<label class="flex items-center gap-1 font-bold text-slate-700 cursor-pointer"><input type="checkbox" class="row-st rounded" value="${escHtml_(s.id)}"><span>${s.school ? `<span class="text-slate-400 font-medium">${escHtml_(s.school)}</span> ` : ''}${escHtml_(s.name)} (${escHtml_(s.grade)})</span></label>`).join('');
 
     const rowHtml = `
