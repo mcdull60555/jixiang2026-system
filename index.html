@@ -3802,7 +3802,8 @@ function addContactBookItemRow_(text, targets, wrap, dispatch) {
     wrap = wrap || document.querySelector("#contactBookDays .cb-day:last-child .cb-items");
     const row = document.createElement("div");
     row.className = "cb-item-row";
-    const blocks = (window.appData.grades || []).map(g => {
+    const cbGrades = (window.appData.grades || []).filter(g => teacherGrades_().includes(g) || targets.some(x => x.grade === g));   // 只列被指派的年級（既有內容已選的年級仍保留）
+    const blocks = cbGrades.map(g => {
         const t = targets.find(x => x.grade === g);
         const schools = [...new Set(cbSchoolsOfGrade_(g).concat(t ? t.schools : []))];
         const chips = schools.length
