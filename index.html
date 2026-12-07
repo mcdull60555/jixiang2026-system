@@ -2728,7 +2728,10 @@ let currentRole = (() => {
     return (isTeacherLoggedIn && !loggedInStudentId) ? "teacher" : "student";
 })();
 let lastActivityTime = parseInt(sessionStorage.getItem("lastActivityTime") || Date.now(), 10);
-const IDLE_TIMEOUT_MS = 60 * 60 * 1000;
+const IDLE_TIMEOUT_MS = 60 * 60 * 1000;            // 學生／家長：閒置 60 分鐘登出
+const TEACHER_IDLE_TIMEOUT_MS = 120 * 60 * 1000;   // 老師：閒置 2 小時登出
+function idleLimitMs_() { return isTeacherLoggedIn ? TEACHER_IDLE_TIMEOUT_MS : IDLE_TIMEOUT_MS; }
+function idleLimitText_() { return isTeacherLoggedIn ? "2 小時" : "60 分鐘"; }
 
 let selectedDispatchIds = new Set();
 let selectedStudentIds = new Set();
@@ -2778,8 +2781,8 @@ function saveAuthState() {
 
 function initIdleChecker() {
     const now = Date.now();
-    if (now - lastActivityTime > IDLE_TIMEOUT_MS) {
-        clearAuthAndLogout("登入已超過 60 分鐘閒置，已自動登出。");
+    if (now - lastActivityTime > idleLimitMs_()) {
+        clearAuthAndLogout("登入已超過 " + idleLimitText_() + "閒置，已自動登出。");
     }
 
     const resetTimer = () => { updateLastActivity(); };
@@ -2789,8 +2792,8 @@ function initIdleChecker() {
     window.addEventListener('click', resetTimer);
 
     setInterval(() => {
-        if ((isTeacherLoggedIn || loggedInStudentId) && (Date.now() - lastActivityTime > IDLE_TIMEOUT_MS)) {
-            clearAuthAndLogout("閒置時間過長（超過 60 分鐘），系統已自動登出。");
+        if ((isTeacherLoggedIn || loggedInStudentId) && (Date.now() - lastActivityTime > idleLimitMs_())) {
+            clearAuthAndLogout("閒置時間過長（超過 " + idleLimitText_() + "），系統已自動登出。");
         }
     }, 10000);
 }
