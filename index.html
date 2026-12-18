@@ -6035,8 +6035,10 @@ window.ExamUI = (function () {
 
         const imp = state.imp;
         let h = `<div class="ex-card"><div class="ex-row ex-head"><h3>從診斷簿匯入</h3></div>
-            <input type="file" class="i-file" accept=".csv,text/csv" aria-label="選擇診斷簿匯出的 CSV">
-            <p class="ex-muted">在診斷簿「資料管理」按「匯出全部 CSV」，再到這裡選那個檔案。成績請在診斷簿修改後重新匯入。</p>`;
+            <div class="ex-row"><input type="file" class="i-file" accept=".csv,text/csv" aria-label="選擇診斷簿匯出的 CSV"></div>
+            <details style="margin-top:8px"><summary class="ex-muted" style="cursor:pointer">或：貼上診斷簿「複製給學習通」的內容</summary>
+              <textarea class="i-text" style="min-height:70px;margin-top:6px" placeholder="在這裡貼上"></textarea><button class="ex-btn pri i-read" style="margin-top:6px">讀取貼上的內容</button></details>
+            <p class="ex-muted">在診斷簿「班級成績單」按「複製給學習通」，回到這裡貼上；或用「資料管理」匯出的 CSV 檔。成績請在診斷簿修改後重新匯入。</p>`;
         let plan = null;
         if (imp) {
             const G = imp.groups[imp.pick], roster = api.roster(), grades = [...new Set(roster.map(s => s.grade))];
@@ -6088,19 +6090,23 @@ window.ExamUI = (function () {
 
         const q = s => box.querySelector(s), on = (s, ev, f) => box.querySelectorAll(s).forEach(el => el.addEventListener(ev, () => f(el)));
         const setPeriod = () => { const G = state.imp.groups[state.imp.pick]; [state.imp.start, state.imp.end] = guessDates(G.period, new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" })); state.imp.grade = undefined; state.imp.map = {}; };
-        on(".i-file", "change", async el => {
-            const f = el.files[0]; if (!f) return;
+        const load = text => {
             try {
-                const buf = await f.arrayBuffer();
-                let text;
-                try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
-                catch (_) { text = new TextDecoder("big5").decode(buf); }   // 用 Excel 另存過的檔案
                 state.imp = { groups: readExport(text), pick: 0, map: {} };
                 state.imp.pick = state.imp.groups.length - 1;
                 setPeriod();
             } catch (e) { state.imp = null; alert(e.message || e); }
             redraw();
+        };
+        on(".i-file", "change", async el => {
+            const f = el.files[0]; if (!f) return;
+            const buf = await f.arrayBuffer();
+            let text;
+            try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+            catch (_) { text = new TextDecoder("big5").decode(buf); }   // 用 Excel 另存過的檔案
+            load(text);
         });
+        on(".i-read", "click", () => { const t = q(".i-text").value; if (!t.trim()) { alert("請先貼上內容"); return; } load(t); });
         on(".i-pick", "change", el => { state.imp.pick = +el.value; setPeriod(); redraw(); });
         on(".i-grade", "change", el => { state.imp.grade = el.value; state.imp.map = {}; redraw(); });
         on(".i-start", "change", el => { state.imp.start = el.value; redraw(); });
