@@ -5924,6 +5924,7 @@ window.ExamUI = (function () {
 .ex-card th.l{background:#f8fafc;z-index:2}
 .ex-card input.ex-cell{width:56px;text-align:center}
 .ex-card .low{color:#be123c;background:#fff1f2;font-weight:700}
+.ex-card .top{color:#15803d;background:#f0fdf4;font-weight:700}
 .ex-chip{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;white-space:nowrap}
 .ex-chip.good{background:#dcfce7;color:#15803d}.ex-chip.ok{background:#dbeafe;color:#1d4ed8}
 .ex-chip.warn{background:#ffe4e6;color:#be123c}.ex-chip.mute{background:#f1f5f9;color:#64748b}
@@ -6107,7 +6108,7 @@ window.ExamUI = (function () {
                 const c = scores.find(x => x.testId === t.id && x.studentId === st.id) || {};
                 const absent = c.mark === "缺" || (!c.mark && c.score == null && scores.some(x => x.testId === t.id && x.score != null));
                 const low = absent || (c.score != null && c.score < S.pass);
-                return `<td class="${low ? "low" : ""}">${absent ? "缺" : c.mark ? esc(c.mark) : fmt(c.score)}${c.makeup != null ? `<br><small>補考 ${fmt(c.makeup)}</small>` : ""}</td>`;
+                return `<td class="${low ? "low" : c.score != null && c.score >= S.top ? "top" : ""}">${absent ? "缺" : c.mark ? esc(c.mark) : fmt(c.score)}${c.makeup != null ? `<br><small>補考 ${fmt(c.makeup)}</small>` : ""}</td>`;
             };
             h += `<div class="ex-card"><div class="ex-row ex-head"><h3>已匯入的成績單</h3>
                 <select class="ex-sheet" aria-label="成績單">${sheets.map(s => `<option value="${esc(s.id)}"${s.id === state.sheetId ? " selected" : ""}>${esc(s.grade)}　${period(s)}${s.published ? "" : "（未發布）"}</option>`).join("")}</select></div>
