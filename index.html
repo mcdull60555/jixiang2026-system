@@ -6257,11 +6257,12 @@ function setStudentPane_(p) {
         if (b) { b.setAttribute("aria-selected", on); b.className = "rounded-xl border-2 px-1 py-2.5 font-bold text-sm " + (on ? "bg-[#0A60C4] border-[#0A60C4] text-white" : "bg-white border-slate-300 text-slate-600"); }
     });
 }
-/* 上週 KPI 沒到 100% 不能登記補考（上週沒有派發項目就不擋）。目前只擋畫面；之後開放給學生時要在資料庫也擋 */
+/* 全部項目的 KPI 沒到 88% 不能登記補考（沒有任何項目就不擋）。目前只擋畫面；之後開放給學生時要在資料庫也擋 */
+const EXAM_MAKEUP_MIN_RATE_ = 88;
 function examMakeupGate_(studentId) {
-    const k = getStudentKpi(studentId, 'last');
-    if (k.total === 0 || isKpiFull_(k)) return { ok: true };
-    return { ok: false, message: `上週（${getWeekLabel_(-1)}）的 KPI 是 ${k.completed}/${k.total}（${k.rate}%），還沒有達到 100%。\n\n請先把上週的作業與考卷都完成、並請老師審核通過，才能登記補考。` };
+    const k = getStudentKpi(studentId, 'all');
+    if (k.total === 0 || k.completed * 100 >= EXAM_MAKEUP_MIN_RATE_ * k.total) return { ok: true };
+    return { ok: false, message: `全部項目的 KPI 是 ${k.completed}/${k.total}（${k.rate}%），還沒有達到 ${EXAM_MAKEUP_MIN_RATE_}%。\n\n請先把作業與考卷完成、並請老師審核通過，達到 ${EXAM_MAKEUP_MIN_RATE_}% 才能登記補考。` };
 }
 function renderStudentExam_(studentId) {
     const box = document.getElementById("studentExamBox"), soon = document.getElementById("stScoreSoon");
