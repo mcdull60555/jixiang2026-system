@@ -5978,8 +5978,8 @@ window.ExamUI = (function () {
             <div class="ex-tile"><small>待補考</small><b style="color:${need.length ? "#be123c" : "inherit"}">${need.length}</b></div></div>
           <div class="ex-scroll"><table><thead><tr><th class="l">測驗</th><th>我的分數</th>${hasAvg ? "<th>班平均</th>" : ""}<th>狀態</th></tr></thead><tbody>
           ${s.tests.map((t, i) => { const [k, label] = t.makeup != null && t.makeup >= passFor(t.subject, s.pass) ? ["ok", "補考通過"] : status(t.score, t.mark, s, t.subject); return `<tr><td class="l">${esc(tname(t))}</td>
-            <td><b>${t.mark ? esc(t.mark) : fmt(t.score)}</b>${t.makeup != null ? `<br><small>補考 ${fmt(t.makeup)}</small>` : ""}</td>
-            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${mkBtn(t, i, k)}</td></tr>`; }).join("")}
+            <td><b>${t.mark ? esc(t.mark) : fmt(t.score)}</b></td>
+            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${t.makeup != null ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
           <p class="ex-muted">國語、社會、自然 ${s.pass} 分以上達標，數學 ${MATH_PASS} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
           </div>`;
