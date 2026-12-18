@@ -6066,6 +6066,7 @@ window.ExamUI = (function () {
                 .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
             if (api.onMakeupCount) api.onMakeupCount(pend.length);
             const minRate = api.makeupMinRate || 88;
+            if (!pend.length && api.listMakeups) mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip mute">0 人次</span></div><p class="ex-muted">目前沒有人登記補考。學生在成績單登記後，會列在這裡。</p></div>`;
             if (pend.length) {
                 mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip warn">${pend.length} 人次待補考</span></div>
                   <div class="ex-scroll"><table><thead><tr><th class="l">學生</th><th>測驗</th><th>原成績</th><th>登記日</th><th>KPI</th></tr></thead><tbody>
