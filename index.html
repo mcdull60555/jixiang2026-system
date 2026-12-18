@@ -6036,8 +6036,8 @@ window.ExamUI = (function () {
         const imp = state.imp;
         let h = `<div class="ex-card"><div class="ex-row ex-head"><h3>從診斷簿匯入</h3></div>
             <div class="ex-row"><input type="file" class="i-file" accept=".csv,text/csv" aria-label="選擇診斷簿匯出的 CSV"></div>
-            <details style="margin-top:8px"><summary class="ex-muted" style="cursor:pointer">或：貼上診斷簿「複製給學習通」的內容</summary>
-              <textarea class="i-text" style="min-height:70px;margin-top:6px" placeholder="在這裡貼上"></textarea><button class="ex-btn pri i-read" style="margin-top:6px">讀取貼上的內容</button></details>
+            <div style="margin-top:8px"><div class="ex-muted">貼上診斷簿「複製給學習通」或「複製全部班級」的內容：</div>
+              <textarea class="i-text" style="min-height:70px;margin-top:6px" placeholder="在這裡貼上"></textarea><button class="ex-btn pri i-read" style="margin-top:6px">讀取貼上的內容</button></div>
             <p class="ex-muted">在診斷簿「班級成績單」按「複製給學習通」，回到這裡貼上；或用「資料管理」匯出的 CSV 檔。成績請在診斷簿修改後重新匯入。</p>`;
         const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
         const roster0 = imp ? api.roster() : [], grades0 = [...new Set(roster0.map(s => s.grade))];
