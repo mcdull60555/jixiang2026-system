@@ -96,6 +96,9 @@ stu as (
          count(*) filter (where mark = '缺') as absent
     from cell group by sheet_id, student_id
 ),
+cls as (                            -- 全班平均：各人平均再平均，至少 5 人有分數才給
+  select sheet_id, count(avg) as n, avg(avg) as a from stu group by sheet_id
+),
 ranked as (
   select sheet_id, student_id,
          rank() over (partition by sheet_id order by round(avg, 6) desc) as rk
@@ -105,6 +108,7 @@ select coalesce(jsonb_agg(jsonb_build_object(
          'id', s.id, 'grade', s.grade, 'start', s.start_date, 'end', s.end_date,
          'published', s.published, 'top', s.top_score, 'pass', s.pass_score, 'comment', s.comment,
          'avg', round(st.avg, 2),
+         'classAvgAll', case when cl.n >= 5 then round(cl.a, 1) end,
          'rank', case when r.rk <= 3 then r.rk end,
          'tests', (select coalesce(jsonb_agg(jsonb_build_object(
                       'subject', t.subject, 'unit', t.unit, 'type', t.type,
@@ -119,6 +123,7 @@ select coalesce(jsonb_agg(jsonb_build_object(
   join me on true
   join stu st on st.sheet_id = s.id and st.student_id = me.sid
   left join ranked r on r.sheet_id = s.id and r.student_id = me.sid
+  left join cls cl on cl.sheet_id = s.id
 $$;
 revoke all on function private.exam_report(text, boolean) from public, anon, authenticated;
 

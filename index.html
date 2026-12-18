@@ -5955,9 +5955,10 @@ window.ExamUI = (function () {
         box.innerHTML = `<div class="ex-card">
           <div class="ex-row ex-head"><h3>📊 我的平時考成績</h3>
             <select class="ex-pick" aria-label="成績單期間">${sheets.map(x => `<option value="${esc(x.id)}"${x.id === s.id ? " selected" : ""}>${esc(x.grade)}　${period(x)}${x.published === false ? "（未發布）" : ""}</option>`).join("")}</select></div>
-          <div class="ex-tiles">
+          <div class="ex-tiles" style="grid-template-columns:repeat(${s.classAvgAll != null ? 4 : 3},minmax(0,1fr))">
             <div class="ex-tile"><small>我的平均</small><b>${fmt(s.avg)}</b></div>
-            <div class="ex-tile"><small>名次</small><b>${s.rank ? "第 " + s.rank + " 名" : s.tests.some(t => t.mark === "缺") ? "不排名" : "未進前三"}</b></div>
+            ${s.classAvgAll != null ? `<div class="ex-tile"><small>班上平均</small><b>${fmt(s.classAvgAll)}</b></div>` : ""}
+            <div class="ex-tile"><small>名次</small><b${s.rank ? "" : ' style="font-size:15px;line-height:1.7"'}>${s.rank ? "第 " + s.rank + " 名" : s.tests.some(t => t.mark === "缺") ? "不排名" : "未進前三"}</b></div>
             <div class="ex-tile"><small>待補考</small><b style="color:${need.length ? "#be123c" : "inherit"}">${need.length}</b></div></div>
           <div class="ex-scroll"><table><thead><tr><th class="l">測驗</th><th>我的分數</th>${hasAvg ? "<th>班平均</th>" : ""}<th>狀態</th></tr></thead><tbody>
           ${s.tests.map(t => { const [k, label] = t.makeup != null && t.makeup >= s.pass ? ["ok", "補考通過"] : status(t.score, t.mark, s); return `<tr><td class="l">${esc(tname(t))}</td>
