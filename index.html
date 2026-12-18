@@ -6107,9 +6107,10 @@ window.ExamUI = (function () {
 
         if (datas.length) {
             const periods = []; sheets.forEach(x => { if (!periods.some(p => pkey(p) === pkey(x))) periods.push(x); });
-            const curKey = pkey(datas[0].sheet);
+            const curKey = pkey(datas[0].sheet), allPub = datas.every(d => d.sheet.published), nPub = datas.filter(d => !d.sheet.published).length;
             h += `<div class="ex-card"><div class="ex-row ex-head"><h3>已匯入的成績單</h3>
-                <select class="ex-period" aria-label="期間">${periods.map(p => `<option value="${esc(p.id)}"${pkey(p) === curKey ? " selected" : ""}>${period(p)}${sheets.some(x => pkey(x) === pkey(p) && !x.published) ? "（有未發布）" : ""}</option>`).join("")}</select></div></div>`;
+                <select class="ex-period" aria-label="期間">${periods.map(p => `<option value="${esc(p.id)}"${pkey(p) === curKey ? " selected" : ""}>${period(p)}${sheets.some(x => pkey(x) === pkey(p) && !x.published) ? "（有未發布）" : ""}</option>`).join("")}</select>
+                <button class="ex-btn pri p-pub">${allPub ? "收回這一期" : `發布這一期（${datas.map(d => d.sheet.grade).join("、")}）`}</button></div></div>`;
             datas.forEach(({ sheet: S, tests, scores, students }) => {
                 const rows = students.filter(st => scores.some(x => x.studentId === st.id));
                 const cell = (t, st) => {
@@ -6119,7 +6120,7 @@ window.ExamUI = (function () {
                     return `<td class="${low ? "low" : c.score != null && c.score >= 100 ? "top" : ""}">${absent ? "缺" : c.mark ? esc(c.mark) : fmt(c.score)}${c.makeup != null ? `<br><small>補考 ${fmt(c.makeup)}</small>` : ""}</td>`;
                 };
                 h += `<div class="ex-card"><div class="ex-row ex-head"><h3>${esc(S.grade)}</h3><span class="ex-chip ${S.published ? "good" : "mute"}">${S.published ? "已發布：家長看得到" : "未發布：只有老師看得到"}</span>
-                    <span class="ex-row"><button class="ex-btn pri s-pub" data-id="${esc(S.id)}">${S.published ? "收回" : "發布給家長"}</button><button class="ex-btn red s-del" data-id="${esc(S.id)}">刪除</button></span></div>
+                    <span class="ex-row"><button class="ex-btn red s-del" data-id="${esc(S.id)}">刪除</button></span></div>
                   <div class="ex-scroll"><table><thead><tr><th class="l">姓名</th>${tests.map(t => `<th>${esc(tname(t))}</th>`).join("")}</tr></thead><tbody>
                     ${rows.map(st => `<tr><td class="l">${esc(st.name)}</td>${tests.map(t => cell(t, st)).join("")}</tr>`).join("")}</tbody></table></div></div>`;
             });
@@ -6170,7 +6171,11 @@ window.ExamUI = (function () {
             });
         });
         on(".ex-period", "change", el => { state.sheetId = el.value; redraw(); });
-        on(".s-pub", "click", el => { const S = datas.find(x => x.sheet.id === el.dataset.id).sheet; run(() => api.updateSheet(S.id, { published: !S.published })); });
+        on(".p-pub", "click", () => {
+            const to = !datas.every(d => d.sheet.published);
+            if (!to && !confirm("確定收回？家長就看不到這一期的成績了。")) return;
+            run(() => Promise.all(datas.map(d => api.updateSheet(d.sheet.id, { published: to }))));
+        });
         on(".s-del", "click", el => { const S = datas.find(x => x.sheet.id === el.dataset.id).sheet; if (confirm(`確定刪除${S.grade}這份成績單？分數會一起刪除。`)) run(() => api.deleteSheet(S.id)); });
     }
 
