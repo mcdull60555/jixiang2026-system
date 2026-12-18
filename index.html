@@ -6107,7 +6107,7 @@ window.ExamUI = (function () {
             const cell = (t, st) => {
                 const c = scores.find(x => x.testId === t.id && x.studentId === st.id) || {};
                 const absent = c.mark === "缺" || (!c.mark && c.score == null && scores.some(x => x.testId === t.id && x.score != null));
-                const low = absent || (c.score != null && c.score <= 90);   // 90 分以下標紅，100 分才標綠
+                const low = absent || (c.score != null && c.score < 90);   // 低於 90 標紅（90 算達標），100 分才標綠
                 return `<td class="${low ? "low" : c.score != null && c.score >= 100 ? "top" : ""}">${absent ? "缺" : c.mark ? esc(c.mark) : fmt(c.score)}${c.makeup != null ? `<br><small>補考 ${fmt(c.makeup)}</small>` : ""}</td>`;
             };
             h += `<div class="ex-card"><div class="ex-row ex-head"><h3>已匯入的成績單</h3>
