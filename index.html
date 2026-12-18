@@ -6060,10 +6060,12 @@ window.ExamUI = (function () {
         try {
             const KEEP = 5 * 86400000, now = Date.now();
             // 還沒補考的在上面；已輸入補考成績的先保留 5 天（可修改），之後自動移出
-            const pend = (api.listMakeups ? await api.listMakeups() : []).filter(m => m.makeup == null || (m.scoredAt && now - new Date(m.scoredAt) < KEEP))
-                .sort((a, b) => (a.makeup != null) - (b.makeup != null) || tname(a).localeCompare(tname(b), "zh-Hant", { numeric: true }) || a.name.localeCompare(b.name, "zh-Hant") || String(a.createdAt).localeCompare(String(b.createdAt)));   // 依測驗名稱由上往下排
+            // 缺考（absent）：第一次沒考，輸入的分數算他的成績；成績（含缺考補考後）未達標才有一次補考（makeup）
+            const isDone = m => m.kind === "absent" ? m.score != null : m.makeup != null;
+            const pend = (api.listMakeups ? await api.listMakeups() : []).filter(m => !isDone(m) || (m.scoredAt && now - new Date(m.scoredAt) < KEEP))
+                .sort((a, b) => isDone(a) - isDone(b) || tname(a).localeCompare(tname(b), "zh-Hant", { numeric: true }) || a.name.localeCompare(b.name, "zh-Hant") || String(a.createdAt).localeCompare(String(b.createdAt)));   // 依測驗名稱由上往下排
             shown = pend;
-            const nTodo = pend.filter(m => m.makeup == null).length, nDone = pend.length - nTodo;
+            const nTodo = pend.filter(m => !isDone(m)).length, nDone = pend.length - nTodo;
             if (api.onMakeupCount) api.onMakeupCount(nTodo);
             const minRate = api.makeupMinRate || 88;
             if (!pend.length && api.listMakeups) mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip mute">0 人次</span></div><p class="ex-muted">目前沒有人登記補考。學生在成績單登記後，會列在這裡。</p></div>`;
@@ -6071,15 +6073,15 @@ window.ExamUI = (function () {
                 mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip ${nTodo ? "warn" : "mute"}">${nTodo} 人次待補考</span>${nDone ? `<span class="ex-chip ok">${nDone} 人次已補考（保留 5 天）</span>` : ""}</div>
                   <div class="ex-scroll"><table><thead><tr><th class="l">學生</th><th>測驗</th><th>原成績</th><th>登記日</th><th>KPI</th><th>補考成績</th></tr></thead><tbody>
                   ${pend.map((m, mi) => {
-                      const absent = m.mark === "缺" || m.score == null, k = api.studentKpi ? api.studentKpi(m.studentId) : null;
+                      const absent = m.kind === "absent", k = api.studentKpi ? api.studentKpi(m.studentId) : null;
                       const low = !absent && k && k.total > 0 && Math.round(k.completed * 100 / k.total) < minRate;
                       const d = new Date(m.createdAt).toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", timeZone: "Asia/Taipei" });
-                      const done = m.makeup != null, left = done ? Math.max(1, Math.ceil((new Date(m.scoredAt).getTime() + KEEP - now) / 86400000)) : 0;
-                      return `<tr${done ? ' style="background:#f1f5f9"' : ""}><td class="l">${esc(m.name)}</td><td>${esc(tname(m))}</td><td class="${absent ? "" : "low"}">${absent ? "缺考" : fmt(m.score)}</td><td>${esc(d)}</td>
+                      const done = isDone(m), left = done ? Math.max(1, Math.ceil((new Date(m.scoredAt).getTime() + KEEP - now) / 86400000)) : 0;
+                      return `<tr${done ? ' style="background:#f1f5f9"' : ""}><td class="l">${esc(m.name)}</td><td>${esc(tname(m))}</td><td class="${absent ? "" : "low"}">${absent ? "缺考" : fmt(m.score)}<br><small style="color:#64748b">${absent ? "補考算成績" : "補考一次"}</small></td><td>${esc(d)}</td>
                         <td>${k && k.total ? `<span style="${low ? "color:#be123c;font-weight:700" : ""}">${k.completed}/${k.total}（${k.rate}%）</span>${low ? `<br><small>要先完成進度</small>` : ""}` : "—"}</td>
-                        ${api.setMakeup ? `<td style="white-space:nowrap"><input type="number" class="mk-in" data-i="${mi}" value="${done ? m.makeup : ""}" min="0" max="${m.top || 100}" step="0.5" inputmode="decimal" aria-label="${esc(m.name)}的補考成績" style="width:64px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px"><button class="ex-btn ${done ? "" : "pri "}sm mk-save" data-i="${mi}">${done ? "修改" : "儲存"}</button>${done ? `<br><small style="color:#64748b">已補考，${left} 天後移出名單</small>` : ""}</td>` : "<td></td>"}</tr>`; }).join("")}
+                        ${api.setMakeup ? `<td style="white-space:nowrap"><input type="number" class="mk-in" data-i="${mi}" value="${done ? (absent ? m.score : m.makeup) : ""}" min="0" max="${m.top || 100}" step="0.5" inputmode="decimal" aria-label="${esc(m.name)}的補考成績" style="width:64px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px"><button class="ex-btn ${done ? "" : "pri "}sm mk-save" data-i="${mi}">${done ? "修改" : "儲存"}</button>${done ? `<br><small style="color:#64748b">已補考，${left} 天後移出名單</small>` : ""}</td>` : "<td></td>"}</tr>`; }).join("")}
                   </tbody></table></div>
-                  <p class="ex-muted">在這裡輸入補考成績，不會動到原成績；補考只有一次，不管幾分。儲存後這一筆會先保留 5 天（灰底），輸入錯了可以按「修改」，滿 5 天自動移出名單。缺考直接安排補考；未達標要全部項目 KPI 達 ${minRate}% 才安排（KPI 欄是全部項目完成數）。</p></div>`;
+                  <p class="ex-muted">缺考的人輸入的分數，直接當作他的成績（寫在成績欄），分數沒達標還有一次補考機會；成績未達標的人輸入的是補考成績，不動原成績。補考只有一次，儲存後這一筆先保留 5 天（灰底），輸入錯了可以按「修改」，滿 5 天自動移出名單。缺考直接安排補考；未達標要全部項目 KPI 達 ${minRate}% 才安排（KPI 欄是全部項目完成數）。</p></div>`;
             }
         } catch (e) { console.warn("補考名單讀取失敗", e); }
         box.innerHTML = mkCard || `<div class="ex-card">補考名單讀取失敗，請稍後再試。</div>`;
@@ -6289,11 +6291,11 @@ const examApi_ = {
             const sh = sheets.find(x => x.id === r.sheet_id), t = tests.find(x => x.sheet_id === r.sheet_id && x.subject === r.subject && x.unit === r.unit && x.type === r.type);
             const sc = t ? rows.find(x => x.test_id === t.id && x.student_id === r.student_id) : null;
             return { studentId: r.student_id, name: names.get(r.student_id) || r.student_id, grade: sh ? sh.grade : "", subject: r.subject, unit: r.unit, type: r.type,
-                scoredAt: r.scored_at, sheetId: r.sheet_id, top: sh ? Number(sh.top_score) : 100, createdAt: r.created_at, score: sc ? num(sc.score) : null, mark: sc ? sc.mark : null, makeup: sc ? num(sc.makeup) : null };
+                kind: r.kind, scoredAt: r.scored_at, sheetId: r.sheet_id, top: sh ? Number(sh.top_score) : 100, createdAt: r.created_at, score: sc ? num(sc.score) : null, mark: sc ? sc.mark : null, makeup: sc ? num(sc.makeup) : null };
         });
     },
     async setMakeup(m, score) {   // 老師登記補考成績（只一次、不動原成績）；成功後讓兩邊的畫面下次重畫
-        sbDo_(await sb.rpc("teacher_set_makeup", { p_sheet: m.sheetId, p_subject: m.subject, p_unit: m.unit, p_type: m.type, p_student: m.studentId, p_score: score }), "儲存補考成績失敗");
+        sbDo_(await sb.rpc("teacher_set_makeup", { p_sheet: m.sheetId, p_subject: m.subject, p_unit: m.unit, p_type: m.type, p_student: m.studentId, p_score: score, p_kind: m.kind || "makeup" }), "儲存補考成績失敗");
         examTeacherKey_ = ""; examStudentKey_ = "";
     },
     studentKpi: id => getStudentKpi(id, 'all'),
@@ -6343,7 +6345,7 @@ let examBadgeAt_ = 0;
 function examRefreshBadge_() {   // 不用打開「平時考成績」就能看到有人登記補考；每分鐘最多查一次
     if (Date.now() - examBadgeAt_ < 60000) return;
     examBadgeAt_ = Date.now();
-    examApi_.listMakeups().then(l => examSetBadge_(l.filter(m => m.makeup == null).length)).catch(() => {});
+    examApi_.listMakeups().then(l => examSetBadge_(l.filter(m => (m.kind === "absent" ? m.score : m.makeup) == null).length)).catch(() => {});
 }
 function examMakeupGate_(studentId) {
     const k = getStudentKpi(studentId, 'all');
