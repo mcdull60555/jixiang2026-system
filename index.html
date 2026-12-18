@@ -5997,7 +5997,7 @@ window.ExamUI = (function () {
         const num = v => v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 200;
         rows.forEach((r, i) => {
             const g = n => String(r[col(n)] ?? "").trim();
-            if (!g("姓名")) return;
+            if (!g("姓名") || (g("姓名") === "姓名" && g("成績") === "成績")) return;   // 多份貼在一起時，重複的標題列略過
             const v = g("成績"), m = mk < 0 ? "" : String(r[mk] ?? "").trim();
             if (!(v === "缺" || v === "X" || num(v)) || (m && !num(m)) || !g("科目") || !g("單元")) { bad.push(i + 2); return; }
             const key = g("班級") + "｜" + g("期間");
@@ -6039,6 +6039,32 @@ window.ExamUI = (function () {
             <details style="margin-top:8px"><summary class="ex-muted" style="cursor:pointer">或：貼上診斷簿「複製給學習通」的內容</summary>
               <textarea class="i-text" style="min-height:70px;margin-top:6px" placeholder="在這裡貼上"></textarea><button class="ex-btn pri i-read" style="margin-top:6px">讀取貼上的內容</button></details>
             <p class="ex-muted">在診斷簿「班級成績單」按「複製給學習通」，回到這裡貼上；或用「資料管理」匯出的 CSV 檔。成績請在診斷簿修改後重新匯入。</p>`;
+        const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+        const roster0 = imp ? api.roster() : [], grades0 = [...new Set(roster0.map(s => s.grade))];
+        const autoPlan = G => {
+            if (!grades0.includes(G.grade)) return { G, why: `學習通沒有「${G.grade}」這個年級` };
+            const pool = roster0.filter(s => s.grade === G.grade), names = [...new Set(G.rows.map(r => r.name))];
+            const match = new Map(names.map(n => { const hit = pool.filter(s => norm(s.name) === norm(n)); return [n, hit.length === 1 ? hit[0].id : ""]; }));
+            const used = [...match.values()].filter(Boolean);
+            const [start, end] = guessDates(G.period, today);
+            if (!start) return { G, why: "期間格式看不懂" };
+            if (used.length !== new Set(used).size) return { G, why: "有兩個姓名對到同一位學生" };
+            if (!used.length) return { G, why: "沒有對得到的學生" };
+            return { G, grade: G.grade, match, start, end, count: used.length, skipped: names.filter(n => !match.get(n)),
+                old: sheets.find(x => x.grade === G.grade && x.start === start && x.end === end) };
+        };
+        const buildTests = (G, match) => {
+            const tests = new Map();
+            G.rows.forEach(r => {
+                const sid = match.get(r.name); if (!sid) return;
+                const k = [r.subject, r.unit, r.type].join("|");
+                if (!tests.has(k)) tests.set(k, { subject: r.subject, unit: r.unit, type: r.type, scores: [] });
+                tests.get(k).scores.push({ student_id: sid, score: r.score, mark: r.mark, makeup: r.makeup });
+            });
+            return [...tests.values()];
+        };
+        const batch = imp && imp.groups.length > 1 ? imp.groups.map(autoPlan) : [];
+        const batchOk = batch.filter(b => !b.why);
         let plan = null;
         if (imp) {
             const G = imp.groups[imp.pick], roster = api.roster(), grades = [...new Set(roster.map(s => s.grade))];
@@ -6054,8 +6080,14 @@ window.ExamUI = (function () {
             const skipped = names.filter(n => !match.get(n));
             const old = grade && sheets.find(s => s.grade === grade && s.start === imp.start && s.end === imp.end);
             plan = { G, grade, match, old, ok: grade && imp.start && imp.end >= imp.start && used.length && !dup };
-            h += `<hr style="border:0;border-top:1px solid #e2e8f0;margin:10px 0">
-              <div class="ex-row"><label>檔案中的成績單 <select class="i-pick">${imp.groups.map((g, i) => `<option value="${i}"${i === imp.pick ? " selected" : ""}>${esc(g.grade)}　${esc(g.period)}</option>`).join("")}</select></label>
+            h += `<hr style="border:0;border-top:1px solid #e2e8f0;margin:10px 0">`;
+            if (batch.length) h += `<div class="ex-card" style="background:#f8fafc"><b>內容裡有 ${batch.length} 份成績單</b>，可以一次全部匯入（匯入後都是「未發布」，之後再個別發布）。
+              <ul style="margin:6px 0 6px 18px;padding:0">${batch.map(b => b.why
+                ? `<li style="color:#be123c">${esc(b.G.grade)}　${esc(b.G.period)}：不會匯入（${esc(b.why)}）</li>`
+                : `<li>${esc(b.grade)}　${esc(b.G.period)}：${b.count} 位${b.skipped.length ? `，<span style="color:#be123c">${b.skipped.length} 位對不到（${esc(b.skipped.join("、"))}）</span>` : ""}${b.old ? `，會覆蓋已匯入的${b.old.published ? "<b>（已發布，家長立刻看到新分數）</b>" : ""}` : ""}</li>`).join("")}</ul>
+              <button class="ex-btn pri i-all"${batchOk.length ? "" : " disabled"}>全部匯入（${batchOk.length} 份）</button>
+              <span class="ex-muted"> 姓名對不到的要個別處理，請在下面選單挑那一份。</span></div>`;
+            h += `<div class="ex-row"><label>檔案中的成績單 <select class="i-pick">${imp.groups.map((g, i) => `<option value="${i}"${i === imp.pick ? " selected" : ""}>${esc(g.grade)}　${esc(g.period)}</option>`).join("")}</select></label>
               <label>匯到年級 <select class="i-grade"><option value="">請選擇</option>${grades.map(g => `<option${g === grade ? " selected" : ""}>${esc(g)}</option>`).join("")}</select></label></div>
               <div class="ex-row" style="margin-top:8px"><input type="date" class="i-start" value="${esc(imp.start)}" aria-label="開始日期">～<input type="date" class="i-end" value="${esc(imp.end)}" aria-label="結束日期"></div>
               ${grade ? `<div class="ex-scroll" style="margin-top:8px"><table><thead><tr><th class="l">診斷簿姓名</th><th>對應的學生</th></tr></thead><tbody>
@@ -6116,15 +6148,19 @@ window.ExamUI = (function () {
         on(".i-go", "click", el => {
             el.disabled = true;
             run(async () => {
-                const tests = new Map();
-                plan.G.rows.forEach(r => {
-                    const sid = plan.match.get(r.name); if (!sid) return;
-                    const k = [r.subject, r.unit, r.type].join("|");
-                    if (!tests.has(k)) tests.set(k, { subject: r.subject, unit: r.unit, type: r.type, scores: [] });
-                    tests.get(k).scores.push({ student_id: sid, score: r.score, mark: r.mark, makeup: r.makeup });
-                });
-                state.sheetId = await api.importSheet({ grade: plan.grade, start: state.imp.start, end: state.imp.end, tests: [...tests.values()] });
+                state.sheetId = await api.importSheet({ grade: plan.grade, start: state.imp.start, end: state.imp.end, tests: buildTests(plan.G, plan.match) });
                 state.imp = null;
+            });
+        });
+        on(".i-all", "click", el => {
+            el.disabled = true;
+            run(async () => {
+                let done = 0;
+                try {
+                    for (const b of batchOk) { state.sheetId = await api.importSheet({ grade: b.grade, start: b.start, end: b.end, tests: buildTests(b.G, b.match) }); done++; }
+                } catch (e) { alert(`已匯入 ${done} 份，第 ${done + 1} 份（${batchOk[done].grade} ${batchOk[done].G.period}）失敗：${e.message || e}`); return; }
+                state.imp = null;
+                alert(`已匯入 ${done} 份成績單，都還是「未發布」。`);
             });
         });
         on(".ex-sheet", "change", el => { state.sheetId = el.value; redraw(); });
