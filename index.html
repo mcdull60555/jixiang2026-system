@@ -6063,7 +6063,7 @@ window.ExamUI = (function () {
         let mkCard = "";
         try {
             const pend = (api.listMakeups ? await api.listMakeups() : []).filter(m => m.makeup == null)
-                .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+                .sort((a, b) => tname(a).localeCompare(tname(b), "zh-Hant", { numeric: true }) || a.name.localeCompare(b.name, "zh-Hant") || String(a.createdAt).localeCompare(String(b.createdAt)));   // 依測驗名稱由上往下排
             if (api.onMakeupCount) api.onMakeupCount(pend.length);
             const minRate = api.makeupMinRate || 88;
             if (!pend.length && api.listMakeups) mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip mute">0 人次</span></div><p class="ex-muted">目前沒有人登記補考。學生在成績單登記後，會列在這裡。</p></div>`;
