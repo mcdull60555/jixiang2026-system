@@ -6079,12 +6079,20 @@ window.ExamUI = (function () {
                       const done = isDone(m), left = done ? Math.max(1, Math.ceil((new Date(m.scoredAt).getTime() + KEEP - now) / 86400000)) : 0;
                       return `<tr${done ? ' style="background:#f1f5f9"' : ""}><td class="l">${esc(m.name)}</td><td>${esc(tname(m))}</td><td class="${absent ? "" : "low"}">${absent ? "缺考" : fmt(m.score)}<br><small style="color:#64748b">${absent ? "補考算成績" : "補考一次"}</small></td><td>${esc(d)}</td>
                         <td>${k && k.total ? `<span style="${low ? "color:#be123c;font-weight:700" : ""}">${k.completed}/${k.total}（${k.rate}%）</span>${low ? `<br><small>要先完成進度</small>` : ""}` : "—"}</td>
-                        ${api.setMakeup ? `<td style="white-space:nowrap"><input type="number" class="mk-in" data-i="${mi}" value="${done ? (absent ? m.score : m.makeup) : ""}" min="0" max="${m.top || 100}" step="0.5" inputmode="decimal" aria-label="${esc(m.name)}的補考成績" style="width:64px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px"><button class="ex-btn ${done ? "" : "pri "}sm mk-save" data-i="${mi}">${done ? "修改" : "儲存"}</button>${done ? `<br><small style="color:#64748b">已補考，${left} 天後移出名單</small>` : ""}</td>` : "<td></td>"}</tr>`; }).join("")}
+                        ${api.setMakeup ? `<td style="white-space:nowrap"><input type="number" class="mk-in" data-i="${mi}" value="${done ? (absent ? m.score : m.makeup) : ""}" min="0" max="${m.top || 100}" step="0.5" inputmode="decimal" aria-label="${esc(m.name)}的補考成績" style="width:64px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px"><button class="ex-btn ${done ? "" : "pri "}sm mk-save" data-i="${mi}">${done ? "修改" : "儲存"}</button>${done && api.clearMakeup ? `<button class="ex-btn sm mk-clear" data-i="${mi}" style="color:#b91c1c">取消</button>` : ""}${done ? `<br><small style="color:#64748b">已補考，${left} 天後移出名單</small>` : ""}</td>` : "<td></td>"}</tr>`; }).join("")}
                   </tbody></table></div>
                   <p class="ex-muted">缺考的人輸入的分數，直接當作他的成績（寫在成績欄），分數沒達標還有一次補考機會；成績未達標的人輸入的是補考成績，不動原成績。補考只有一次，儲存後這一筆先保留 5 天（灰底），輸入錯了可以按「修改」，滿 5 天自動移出名單。缺考直接安排補考；未達標要全部項目 KPI 達 ${minRate}% 才安排（KPI 欄是全部項目完成數）。</p></div>`;
             }
         } catch (e) { console.warn("補考名單讀取失敗", e); }
         box.innerHTML = mkCard || `<div class="ex-card">補考名單讀取失敗，請稍後再試。</div>`;
+        box.querySelectorAll(".mk-clear").forEach(btn => btn.addEventListener("click", async () => {
+            const m = shown[+btn.dataset.i];
+            const absent = m.kind === "absent";
+            if (!confirm(`${m.name}　${tname(m)}\n\n要取消這筆${absent ? "成績" : "補考成績"}嗎？\n${absent ? "會回到「缺考」，" : ""}這位同學會回到未輸入的狀態，留在名單上，可以重新輸入。`)) return;
+            btn.disabled = true;
+            try { await api.clearMakeup(m); } catch (e) { btn.disabled = false; alert(/has makeup/.test(e.message || "") ? "這位同學已經又登記了補考，請先取消補考成績。" : "取消失敗：" + (e.message || e)); return; }
+            makeup(box, api);
+        }));
         box.querySelectorAll(".mk-save").forEach(btn => btn.addEventListener("click", async () => {
             const m = shown[+btn.dataset.i], inp = box.querySelector(`.mk-in[data-i="${btn.dataset.i}"]`), v = inp.value.trim();
             if (v === "" || isNaN(Number(v)) || Number(v) < 0 || Number(v) > (m.top || 100)) { alert(`請輸入 0～${m.top || 100} 的補考成績`); inp.focus(); return; }
@@ -6296,6 +6304,10 @@ const examApi_ = {
     },
     async setMakeup(m, score) {   // 老師登記補考成績（只一次、不動原成績）；成功後讓兩邊的畫面下次重畫
         sbDo_(await sb.rpc("teacher_set_makeup", { p_sheet: m.sheetId, p_subject: m.subject, p_unit: m.unit, p_type: m.type, p_student: m.studentId, p_score: score, p_kind: m.kind || "makeup" }), "儲存補考成績失敗");
+        examTeacherKey_ = ""; examStudentKey_ = "";
+    },
+    async clearMakeup(m) {   // 取消這筆輸入（5 天內）：補考欄清空；缺考階段還原成缺考；登記保留
+        sbDo_(await sb.rpc("teacher_clear_makeup", { p_sheet: m.sheetId, p_subject: m.subject, p_unit: m.unit, p_type: m.type, p_student: m.studentId, p_kind: m.kind || "makeup" }), "取消失敗");
         examTeacherKey_ = ""; examStudentKey_ = "";
     },
     studentKpi: id => getStudentKpi(id, 'all'),
