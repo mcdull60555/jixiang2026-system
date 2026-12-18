@@ -5946,19 +5946,21 @@ window.ExamUI = (function () {
         const s = document.createElement("style"); s.id = "exStyle"; s.textContent = css; document.head.appendChild(s);
     }
 
-    function status(score, mark, s) {
+    const MATH_PASS = 85;   // 數學 85 分達標；其他科目用成績單的達標分（90）
+    const passFor = (subject, def) => subject === "數學" ? MATH_PASS : def;
+    function status(score, mark, s, subject) {
         if (mark === "缺") return ["warn", "缺考"];
         if (mark === "X") return ["mute", "不計"];
         if (score == null) return ["mute", "—"];
         if (score >= s.top) return ["good", "優異"];
-        return score >= s.pass ? ["ok", "達標"] : ["warn", "未達標"];
+        return score >= passFor(subject, s.pass) ? ["ok", "達標"] : ["warn", "未達標"];
     }
 
     /* ---------- 學生／家長 ---------- */
     function drawStudent(box, sheets, pick, api) {
         if (!sheets.length) { box.innerHTML = '<div class="ex-card" style="text-align:center;color:#64748b">這位學生還沒有成績單</div>'; return; }
         const s = sheets.find(x => x.id === pick) || sheets[0];
-        const need = s.tests.filter(t => (t.mark === "缺" || (t.score != null && t.score < s.pass)) && !(t.makeup != null && t.makeup >= s.pass));
+        const need = s.tests.filter(t => (t.mark === "缺" || (t.score != null && t.score < passFor(t.subject, s.pass))) && !(t.makeup != null && t.makeup >= passFor(t.subject, s.pass)));
         const hasAvg = s.tests.some(t => t.classAvg != null);
         const gate = api && api.makeupGate ? api.makeupGate() : { ok: true };
         const mkBtn = (t, i, k) => {
@@ -5975,11 +5977,11 @@ window.ExamUI = (function () {
             <div class="ex-tile"><small>名次</small><b${s.rank ? "" : ' style="font-size:15px;line-height:1.7"'}>${s.rank ? "第 " + s.rank + " 名" : s.tests.some(t => t.mark === "缺") ? "不排名" : "未進前三"}</b></div>
             <div class="ex-tile"><small>待補考</small><b style="color:${need.length ? "#be123c" : "inherit"}">${need.length}</b></div></div>
           <div class="ex-scroll"><table><thead><tr><th class="l">測驗</th><th>我的分數</th>${hasAvg ? "<th>班平均</th>" : ""}<th>狀態</th></tr></thead><tbody>
-          ${s.tests.map((t, i) => { const [k, label] = t.makeup != null && t.makeup >= s.pass ? ["ok", "補考通過"] : status(t.score, t.mark, s); return `<tr><td class="l">${esc(tname(t))}</td>
+          ${s.tests.map((t, i) => { const [k, label] = t.makeup != null && t.makeup >= passFor(t.subject, s.pass) ? ["ok", "補考通過"] : status(t.score, t.mark, s, t.subject); return `<tr><td class="l">${esc(tname(t))}</td>
             <td><b>${t.mark ? esc(t.mark) : fmt(t.score)}</b>${t.makeup != null ? `<br><small>補考 ${fmt(t.makeup)}</small>` : ""}</td>
             ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
-          <p class="ex-muted">${s.pass} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
+          <p class="ex-muted">國語、社會、自然 ${s.pass} 分以上達標，數學 ${MATH_PASS} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
           </div>`;
         box.querySelector(".ex-pick").onchange = e => drawStudent(box, sheets, e.target.value, api);
         box.querySelectorAll(".mk-btn").forEach(btn => btn.addEventListener("click", async () => {
@@ -6182,7 +6184,7 @@ window.ExamUI = (function () {
                 const cell = (t, st) => {
                     const c = scores.find(x => x.testId === t.id && x.studentId === st.id) || {};
                     const absent = c.mark === "缺" || (!c.mark && c.score == null && scores.some(x => x.testId === t.id && x.score != null));
-                    const low = absent || (c.score != null && c.score < 90);   // 低於 90 標紅（90 算達標），100 分才標綠
+                    const low = absent || (c.score != null && c.score < passFor(t.subject, S.pass));   // 低於達標分標紅（國語社會自然 90、數學 85），100 分才標綠
                     return `<td class="${low ? "low" : c.score != null && c.score >= 100 ? "top" : ""}">${absent ? "缺" : c.mark ? esc(c.mark) : fmt(c.score)}${c.makeup != null ? `<br><small>補考 ${fmt(c.makeup)}</small>` : ""}${(requests || []).some(q => q.student_id === st.id && q.subject === t.subject && q.unit === t.unit && q.type === t.type) ? `<br><small style="color:#1d4ed8">已登記補考</small>` : ""}</td>`;
                 };
                 h += `<div class="ex-card"><div class="ex-row ex-head"><h3>${esc(S.grade)}</h3><span class="ex-chip ${S.published ? "good" : "mute"}">${S.published ? "已發布：家長看得到" : "未發布：只有老師看得到"}</span>
