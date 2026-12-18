@@ -6169,7 +6169,7 @@ window.ExamUI = (function () {
         const S = data.sheet;
         on(".s-pub", "click", () => run(() => api.updateSheet(S.id, { published: !S.published })));
         on(".s-del", "click", () => { if (confirm("確定刪除這份成績單？分數會一起刪除。")) run(() => api.deleteSheet(S.id)); });
-        on(".s-save", "click", () => run(() => api.updateSheet(S.id, { comment: q(".s-comment").value.trim() })));
+        on(".s-save", "click", () => run(() => api.updateSheet(S.id, { comment: q(".s-comment").value.replace(/^[\r\n]+/, "").replace(/\s+$/, "") })));
     }
 
     return { student, teacher, readExport, guessDates };
