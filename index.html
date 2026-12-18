@@ -5924,6 +5924,8 @@ window.ExamUI = (function () {
 .ex-card th.l{background:#f8fafc;z-index:2}
 .ex-card input.ex-cell{width:56px;text-align:center}
 .ex-card .low{color:#be123c;background:#fff1f2;font-weight:700}
+.ex-btn.off{background:#e2e8f0;color:#94a3b8;border-color:#e2e8f0;cursor:not-allowed}
+.ex-btn.sm{padding:3px 9px;font-size:12px;margin-left:6px}
 .ex-card .top{color:#15803d;background:#f0fdf4;font-weight:700}
 .ex-chip{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;white-space:nowrap}
 .ex-chip.good{background:#dcfce7;color:#15803d}.ex-chip.ok{background:#dbeafe;color:#1d4ed8}
@@ -5947,11 +5949,17 @@ window.ExamUI = (function () {
     }
 
     /* ---------- 學生／家長 ---------- */
-    function drawStudent(box, sheets, pick) {
+    function drawStudent(box, sheets, pick, api) {
         if (!sheets.length) { box.innerHTML = '<div class="ex-card" style="text-align:center;color:#64748b">這位學生還沒有成績單</div>'; return; }
         const s = sheets.find(x => x.id === pick) || sheets[0];
         const need = s.tests.filter(t => (t.mark === "缺" || (t.score != null && t.score < s.pass)) && !(t.makeup != null && t.makeup >= s.pass));
         const hasAvg = s.tests.some(t => t.classAvg != null);
+        const gate = api && api.makeupGate ? api.makeupGate() : { ok: true };
+        const mkBtn = (t, i, k) => {
+            if (k !== "warn" || t.makeup != null || !api || !api.requestMakeup) return "";
+            if (t.requested) return `<br><span class="ex-chip ok" style="margin-top:4px">已登記補考</span><button class="ex-btn sm mk-btn" data-i="${i}" data-cancel="1">取消</button>`;
+            return `<br><button class="ex-btn sm mk-btn ${gate.ok ? "pri" : "off"}" data-i="${i}" style="margin:4px 0 0">登記補考</button>`;
+        };
         box.innerHTML = `<div class="ex-card">
           <div class="ex-row ex-head"><h3>📊 我的平時考成績</h3>
             <select class="ex-pick" aria-label="成績單期間">${sheets.map(x => `<option value="${esc(x.id)}"${x.id === s.id ? " selected" : ""}>${esc(x.grade)}　${period(x)}${x.published === false ? "（未發布）" : ""}</option>`).join("")}</select></div>
@@ -5961,17 +5969,27 @@ window.ExamUI = (function () {
             <div class="ex-tile"><small>名次</small><b${s.rank ? "" : ' style="font-size:15px;line-height:1.7"'}>${s.rank ? "第 " + s.rank + " 名" : s.tests.some(t => t.mark === "缺") ? "不排名" : "未進前三"}</b></div>
             <div class="ex-tile"><small>待補考</small><b style="color:${need.length ? "#be123c" : "inherit"}">${need.length}</b></div></div>
           <div class="ex-scroll"><table><thead><tr><th class="l">測驗</th><th>我的分數</th>${hasAvg ? "<th>班平均</th>" : ""}<th>狀態</th></tr></thead><tbody>
-          ${s.tests.map(t => { const [k, label] = t.makeup != null && t.makeup >= s.pass ? ["ok", "補考通過"] : status(t.score, t.mark, s); return `<tr><td class="l">${esc(tname(t))}</td>
+          ${s.tests.map((t, i) => { const [k, label] = t.makeup != null && t.makeup >= s.pass ? ["ok", "補考通過"] : status(t.score, t.mark, s); return `<tr><td class="l">${esc(tname(t))}</td>
             <td><b>${t.mark ? esc(t.mark) : fmt(t.score)}</b>${t.makeup != null ? `<br><small>補考 ${fmt(t.makeup)}</small>` : ""}</td>
-            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span></td></tr>`; }).join("")}
+            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
           <p class="ex-muted">${s.pass} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
           </div>`;
-        box.querySelector(".ex-pick").onchange = e => drawStudent(box, sheets, e.target.value);
+        box.querySelector(".ex-pick").onchange = e => drawStudent(box, sheets, e.target.value, api);
+        box.querySelectorAll(".mk-btn").forEach(btn => btn.addEventListener("click", async () => {
+            const t = s.tests[+btn.dataset.i], gate = api && api.makeupGate ? api.makeupGate() : { ok: true };
+            if (btn.dataset.cancel) {
+                if (!confirm("要取消這個測驗的補考登記嗎？")) return;
+            } else if (!gate.ok) { alert(gate.message); return; }
+            else if (!confirm(`要登記補考：${tname(t)}？`)) return;
+            if (api && api.preview) { alert("這是老師預覽，學生本人登入後才能登記補考。"); return; }
+            try { await api.requestMakeup(s.id, t, !!btn.dataset.cancel); drawStudent(box, await api.myReport(), s.id, api); }
+            catch (e) { alert("失敗：" + (e.message || e)); }
+        }));
     }
     async function student(box, api) {
         style();
-        try { drawStudent(box, await api.myReport()); }
+        try { drawStudent(box, await api.myReport(), undefined, api); }
         catch (e) { box.innerHTML = ""; console.warn("成績讀取失敗", e); }
     }
 
@@ -6112,13 +6130,13 @@ window.ExamUI = (function () {
             h += `<div class="ex-card"><div class="ex-row ex-head"><h3>已匯入的成績單</h3>
                 <select class="ex-period" aria-label="期間">${periods.map(p => `<option value="${esc(p.id)}"${pkey(p) === curKey ? " selected" : ""}>${period(p)}${sheets.some(x => pkey(x) === pkey(p) && !x.published) ? "（有未發布）" : ""}</option>`).join("")}</select>
                 <button class="ex-btn pri p-pub">${allPub ? "收回這一期" : `發布這一期（${datas.map(d => d.sheet.grade).join("、")}）`}</button></div></div>`;
-            datas.forEach(({ sheet: S, tests, scores, students }) => {
+            datas.forEach(({ sheet: S, tests, scores, students, requests }) => {
                 const rows = students.filter(st => scores.some(x => x.studentId === st.id));
                 const cell = (t, st) => {
                     const c = scores.find(x => x.testId === t.id && x.studentId === st.id) || {};
                     const absent = c.mark === "缺" || (!c.mark && c.score == null && scores.some(x => x.testId === t.id && x.score != null));
                     const low = absent || (c.score != null && c.score < 90);   // 低於 90 標紅（90 算達標），100 分才標綠
-                    return `<td class="${low ? "low" : c.score != null && c.score >= 100 ? "top" : ""}">${absent ? "缺" : c.mark ? esc(c.mark) : fmt(c.score)}${c.makeup != null ? `<br><small>補考 ${fmt(c.makeup)}</small>` : ""}</td>`;
+                    return `<td class="${low ? "low" : c.score != null && c.score >= 100 ? "top" : ""}">${absent ? "缺" : c.mark ? esc(c.mark) : fmt(c.score)}${c.makeup != null ? `<br><small>補考 ${fmt(c.makeup)}</small>` : ""}${(requests || []).some(q => q.student_id === st.id && q.subject === t.subject && q.unit === t.unit && q.type === t.type) ? `<br><small style="color:#1d4ed8">已登記補考</small>` : ""}</td>`;
                 };
                 h += `<div class="ex-card"><div class="ex-row ex-head"><h3>${esc(S.grade)}</h3><span class="ex-chip ${S.published ? "good" : "mute"}">${S.published ? "已發布：家長看得到" : "未發布：只有老師看得到"}</span>
                     <span class="ex-row"><button class="ex-btn red s-del" data-id="${esc(S.id)}">刪除</button></span></div>
@@ -6197,7 +6215,8 @@ const examApi_ = {
         const rows = ids.length ? await sbSelectAll_(() => sb.from("exam_scores").select("*").in("test_id", ids).order("test_id").order("student_id")) : [];
         const num = v => v == null ? null : Number(v);
         const scores = rows.map(r => ({ testId: r.test_id, studentId: r.student_id, score: num(r.score), mark: r.mark, makeup: num(r.makeup) }));
-        return { sheet, tests, scores, students: examStudents_().filter(x => x.grade === sheet.grade) };
+        const requests = sbCheck_(await sb.from("exam_makeup_requests").select("student_id,subject,unit,type").eq("sheet_id", id), "讀取補考登記失敗");
+        return { sheet, tests, scores, requests, students: examStudents_().filter(x => x.grade === sheet.grade) };
     },
     async updateSheet(id, patch) { sbDo_(await sb.from("exam_sheets").update(patch).eq("id", id), "儲存失敗"); },
     async deleteSheet(id) { sbDo_(await sb.from("exam_sheets").delete().eq("id", id), "刪除失敗"); },
@@ -6205,6 +6224,9 @@ const examApi_ = {
         return sbDo_(await sb.rpc("teacher_import_exam", { p_grade: v.grade, p_start: v.start, p_end: v.end, p_tests: v.tests }), "匯入失敗");
     },
     async studentReport(id) { return sbCheck_(await sb.rpc("teacher_get_student_exam", { p_student: String(id) }), "讀取成績失敗") || []; },
+    async requestMakeup(sheetId, t, cancel) {
+        return sbDo_(await sb.rpc("student_request_makeup", { p_sheet: sheetId, p_subject: t.subject, p_unit: t.unit, p_type: t.type, p_cancel: !!cancel }), "登記失敗");
+    },
     async myReport() { return sbCheck_(await sb.rpc("get_my_exam_report"), "讀取成績失敗") || []; }
 };
 function examMapSheet_(r) {
@@ -6235,6 +6257,12 @@ function setStudentPane_(p) {
         if (b) { b.setAttribute("aria-selected", on); b.className = "rounded-xl border-2 px-1 py-2.5 font-bold text-sm " + (on ? "bg-[#0A60C4] border-[#0A60C4] text-white" : "bg-white border-slate-300 text-slate-600"); }
     });
 }
+/* 上週 KPI 沒到 100% 不能登記補考（上週沒有派發項目就不擋）。目前只擋畫面；之後開放給學生時要在資料庫也擋 */
+function examMakeupGate_(studentId) {
+    const k = getStudentKpi(studentId, 'last');
+    if (k.total === 0 || isKpiFull_(k)) return { ok: true };
+    return { ok: false, message: `上週（${getWeekLabel_(-1)}）的 KPI 是 ${k.completed}/${k.total}（${k.rate}%），還沒有達到 100%。\n\n請先把上週的作業與考卷都完成、並請老師審核通過，才能登記補考。` };
+}
 function renderStudentExam_(studentId) {
     const box = document.getElementById("studentExamBox"), soon = document.getElementById("stScoreSoon");
     if (!box) return;
@@ -6245,7 +6273,11 @@ function renderStudentExam_(studentId) {
     if (studentId === examStudentKey_ && Date.now() - examStudentAt_ < 30000) return;
     examStudentKey_ = studentId; examStudentAt_ = Date.now();
     box.innerHTML = "<div></div>";
-    ExamUI.student(box.firstChild, Object.assign({}, examApi_, { myReport: () => examApi_.studentReport(studentId) }));
+    ExamUI.student(box.firstChild, Object.assign({}, examApi_, {
+        myReport: () => examApi_.studentReport(studentId),
+        preview: true,   // 目前只有老師預覽看得到；開放給學生時改成 false
+        makeupGate: () => examMakeupGate_(studentId)
+    }));
 }
 function resetExam_() {
     examTeacherKey_ = examStudentKey_ = "";
