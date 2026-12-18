@@ -372,7 +372,10 @@
                         <i class="fa-solid fa-clock-rotate-left block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">紀錄</span><span class="hidden sm:inline">送審紀錄</span>
                     </button>
                     <button id="tabExamBtn" onclick="switchTeacherTab('exam')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
-                        <i class="fa-solid fa-chart-column block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">成績</span><span class="hidden sm:inline">平時考成績</span><span id="examBadge" class="hidden ml-1 bg-rose-500 text-white text-[10px] font-bold rounded-full px-1.5 align-middle">0</span>
+                        <i class="fa-solid fa-chart-column block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">成績</span><span class="hidden sm:inline">平時考成績</span>
+                    </button>
+                    <button id="tabMakeupBtn" onclick="switchTeacherTab('makeup')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-clipboard-list block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">補考</span><span class="hidden sm:inline">補考名單</span><span id="examBadge" class="hidden ml-1 bg-rose-500 text-white text-[10px] font-bold rounded-full px-1.5 align-middle">0</span>
                     </button>
                     <button id="tabSubjectsBtn" onclick="switchTeacherTab('subjects')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-shapes block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">設定</span><span class="hidden sm:inline">科目與年級設定</span>
@@ -393,6 +396,7 @@
             </div>
 
             <div id="teacherExamTab" class="hidden"></div>
+            <div id="teacherMakeupTab" class="hidden"></div>
 
             <!-- 頁籤 1：作業/考卷進度總覽 -->
             <div id="teacherTasksTab" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden pb-24">
@@ -3084,7 +3088,7 @@ function checkAndCleanLifeCycleTasks() {
 
 function switchTeacherTab(tabName) {
     try { sessionStorage.setItem("teacherTab", tabName); } catch (e) { /* 忽略 */ }
-    const tabs = ['tasks', 'dispatch', 'students', 'contactbook', 'submitlog', 'subjects', 'exam'];
+    const tabs = ['tasks', 'dispatch', 'students', 'contactbook', 'submitlog', 'subjects', 'exam', 'makeup'];
     tabs.forEach(t => {
         const btn = document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}Btn`);
         const view = document.getElementById(`teacher${t.charAt(0).toUpperCase() + t.slice(1)}Tab`);
@@ -3107,6 +3111,7 @@ function switchTeacherTab(tabName) {
     if (tabName === 'submitlog') { submitLogLimit_ = 100; renderSubmitLog(); }
     if (tabName === 'subjects') renderSubjectsAndGradesTags();
     if (tabName === 'exam') renderTeacherExam_();
+    if (tabName === 'makeup') { const mb = document.getElementById('teacherMakeupTab'); if (mb) ExamUI.makeup(mb, examApi_); }
 }
 
 function renderTeacherDashboard() {
@@ -6041,24 +6046,9 @@ window.ExamUI = (function () {
     }
     const norm = s => String(s).replace(/\s/g, "");
 
-    /* ---------- 老師 ---------- */
-    async function teacher(box, api, state) {
+    /* ---------- 補考名單（獨立分頁） ---------- */
+    async function makeup(box, api) {
         style();
-        state = state || { sheetId: "", imp: null };
-        const redraw = () => teacher(box, api, state);
-        const run = async fn => { try { await fn(); } catch (e) { alert("失敗：" + (e.message || e)); } await redraw(); };
-        let sheets, datas = [];
-        const pkey = x => x.start + "|" + x.end, gnum = g => "一二三四五六".indexOf(String(g).charAt(0));
-        try {
-            sheets = await api.listSheets();
-            if (!sheets.some(s => s.id === state.sheetId)) state.sheetId = sheets[0]?.id || "";
-            const cur = sheets.find(s => s.id === state.sheetId);
-            // 同一期間的各年級排在一起：五年級在上、六年級在下
-            const group = cur ? sheets.filter(x => pkey(x) === pkey(cur)).sort((a, b) => gnum(a.grade) - gnum(b.grade)) : [];
-            datas = await Promise.all(group.map(x => api.loadSheet(x.id)));
-        } catch (e) { box.innerHTML = `<div class="ex-card">成績資料讀取失敗：${esc(e.message || e)}</div>`; return; }
-
-        const imp = state.imp;
         // 補考名單：已登記、還沒有補考成績的人。補考成績匯入後會自動消失
         let mkCard = "";
         try {
@@ -6080,7 +6070,28 @@ window.ExamUI = (function () {
                   <p class="ex-muted">補考成績在診斷簿輸入、重新匯入後，這一筆會自動從名單消失。缺考直接安排補考；未達標要全部項目 KPI 達 ${minRate}% 才安排（KPI 欄是全部項目完成數）。</p></div>`;
             }
         } catch (e) { console.warn("補考名單讀取失敗", e); }
-        let h = mkCard + `<div class="ex-card"><div class="ex-row ex-head"><h3>從診斷簿匯入</h3></div>
+        box.innerHTML = mkCard || `<div class="ex-card">補考名單讀取失敗，請稍後再試。</div>`;
+    }
+
+    /* ---------- 老師 ---------- */
+    async function teacher(box, api, state) {
+        style();
+        state = state || { sheetId: "", imp: null };
+        const redraw = () => teacher(box, api, state);
+        const run = async fn => { try { await fn(); } catch (e) { alert("失敗：" + (e.message || e)); } await redraw(); };
+        let sheets, datas = [];
+        const pkey = x => x.start + "|" + x.end, gnum = g => "一二三四五六".indexOf(String(g).charAt(0));
+        try {
+            sheets = await api.listSheets();
+            if (!sheets.some(s => s.id === state.sheetId)) state.sheetId = sheets[0]?.id || "";
+            const cur = sheets.find(s => s.id === state.sheetId);
+            // 同一期間的各年級排在一起：五年級在上、六年級在下
+            const group = cur ? sheets.filter(x => pkey(x) === pkey(cur)).sort((a, b) => gnum(a.grade) - gnum(b.grade)) : [];
+            datas = await Promise.all(group.map(x => api.loadSheet(x.id)));
+        } catch (e) { box.innerHTML = `<div class="ex-card">成績資料讀取失敗：${esc(e.message || e)}</div>`; return; }
+
+        const imp = state.imp;
+        let h = `<div class="ex-card"><div class="ex-row ex-head"><h3>從診斷簿匯入</h3></div>
             <div class="ex-row"><input type="file" class="i-file" accept=".csv,text/csv" aria-label="選擇診斷簿匯出的 CSV"></div>
             <div style="margin-top:8px"><div class="ex-muted">貼上診斷簿「複製給學習通」或「複製全部班級」的內容：</div>
               <textarea class="i-text" style="min-height:70px;margin-top:6px" placeholder="在這裡貼上"></textarea><button class="ex-btn pri i-read" style="margin-top:6px">讀取貼上的內容</button></div>
@@ -6220,7 +6231,7 @@ window.ExamUI = (function () {
         on(".s-del", "click", el => { const S = datas.find(x => x.sheet.id === el.dataset.id).sheet; if (confirm(`確定刪除${S.grade}這份成績單？分數會一起刪除。`)) run(() => api.deleteSheet(S.id)); });
     }
 
-    return { student, teacher, readExport, guessDates };
+    return { student, teacher, makeup, readExport, guessDates };
 })();
 
 /* ----- 平時考成績：Supabase 存取與掛勾 ----- */
