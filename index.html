@@ -6049,43 +6049,26 @@ window.ExamUI = (function () {
     /* ---------- 補考名單（獨立分頁） ---------- */
     async function makeup(box, api) {
         style();
-        // 補考名單：所有「缺考／未達標」且還沒補考通過的人；已登記的排在上面，再依測驗名稱排
+        // 補考名單：已登記、還沒有補考成績的人。補考成績匯入後會自動消失
         let mkCard = "";
         try {
-            const sheets = await api.listSheets(), datas = await Promise.all(sheets.map(x => api.loadSheet(x.id)));
-            const regs = new Map((api.listMakeups ? await api.listMakeups() : []).map(m => [[m.studentId, m.subject, m.unit, m.type].join("|"), m]));
-            const list = [];
-            datas.forEach(d => {
-                const pass = d.sheet.pass;
-                d.tests.forEach(t => {
-                    const rows = d.scores.filter(x => x.testId === t.id), ns = rows.filter(x => x.score != null).length;
-                    d.students.forEach(st => {
-                        const c = rows.find(x => x.studentId === st.id) || {};
-                        if (c.mark === "X") return;
-                        const absent = c.mark === "缺" || (c.score == null && ns > 0);
-                        if (!absent && !(c.score != null && c.score < pass)) return;
-                        if (c.makeup != null && c.makeup >= pass) return;
-                        const r = regs.get([st.id, t.subject, t.unit, t.type].join("|"));
-                        list.push({ studentId: st.id, name: st.name, grade: d.sheet.grade, subject: t.subject, unit: t.unit, type: t.type, score: absent ? null : c.score, absent, makeup: c.makeup ?? null, reg: !!r, createdAt: r ? r.createdAt : "" });
-                    });
-                });
-            });
-            list.sort((a, b) => (b.reg - a.reg) || tname(a).localeCompare(tname(b), "zh-Hant", { numeric: true }) || a.name.localeCompare(b.name, "zh-Hant") || String(a.createdAt).localeCompare(String(b.createdAt)));
-            const nReg = list.filter(m => m.reg).length;
-            if (api.onMakeupCount) api.onMakeupCount(nReg);
+            const pend = (api.listMakeups ? await api.listMakeups() : []).filter(m => m.makeup == null)
+                .sort((a, b) => tname(a).localeCompare(tname(b), "zh-Hant", { numeric: true }) || a.name.localeCompare(b.name, "zh-Hant") || String(a.createdAt).localeCompare(String(b.createdAt)));   // 依測驗名稱由上往下排
+            if (api.onMakeupCount) api.onMakeupCount(pend.length);
             const minRate = api.makeupMinRate || 88;
-            if (!list.length) mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip mute">0 人次</span></div><p class="ex-muted">目前沒有需要補考的人。</p></div>`;
-            else mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip warn">${list.length} 人次需補考</span><span class="ex-chip ${nReg ? "warn" : "mute"}">${nReg} 人次已登記</span></div>
-              <div class="ex-scroll"><table><thead><tr><th class="l">學生</th><th>測驗</th><th>原成績</th><th>登記</th><th>KPI</th></tr></thead><tbody>
-              ${list.map(m => {
-                  const k = api.studentKpi ? api.studentKpi(m.studentId) : null;
-                  const low = !m.absent && k && k.total > 0 && k.completed * 100 < minRate * k.total;
-                  const d = m.reg ? new Date(m.createdAt).toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", timeZone: "Asia/Taipei" }) : "";
-                  return `<tr><td class="l">${esc(m.name)}</td><td>${esc(tname(m))}</td><td class="${m.absent ? "" : "low"}">${m.absent ? "缺考" : fmt(m.score)}</td>
-                    <td>${m.reg ? `<b style="color:#0A60C4">已登記</b><br><small>${esc(d)}</small>` : `<span style="color:#94a3b8">未登記</span>`}</td>
-                    <td>${k && k.total ? `<span style="${low ? "color:#be123c;font-weight:700" : ""}">${k.completed}/${k.total}（${k.rate}%）</span>${low ? `<br><small>要先完成進度</small>` : ""}` : "—"}</td></tr>`; }).join("")}
-              </tbody></table></div>
-              <p class="ex-muted">已登記的排在最上面。補考成績在診斷簿輸入、重新匯入後，補考通過的這一筆會自動從名單消失。缺考直接安排補考；未達標要全部項目 KPI 達 ${minRate}% 才安排。</p></div>`;
+            if (!pend.length && api.listMakeups) mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip mute">0 人次</span></div><p class="ex-muted">目前沒有人登記補考。學生在成績單登記後，會列在這裡。</p></div>`;
+            if (pend.length) {
+                mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip warn">${pend.length} 人次待補考</span></div>
+                  <div class="ex-scroll"><table><thead><tr><th class="l">學生</th><th>測驗</th><th>原成績</th><th>登記日</th><th>KPI</th></tr></thead><tbody>
+                  ${pend.map(m => {
+                      const absent = m.mark === "缺" || m.score == null, k = api.studentKpi ? api.studentKpi(m.studentId) : null;
+                      const low = !absent && k && k.total > 0 && k.completed * 100 < minRate * k.total;
+                      const d = new Date(m.createdAt).toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", timeZone: "Asia/Taipei" });
+                      return `<tr><td class="l">${esc(m.name)}</td><td>${esc(tname(m))}</td><td class="${absent ? "" : "low"}">${absent ? "缺考" : fmt(m.score)}</td><td>${esc(d)}</td>
+                        <td>${k && k.total ? `<span style="${low ? "color:#be123c;font-weight:700" : ""}">${k.completed}/${k.total}（${k.rate}%）</span>${low ? `<br><small>要先完成進度</small>` : ""}` : "—"}</td></tr>`; }).join("")}
+                  </tbody></table></div>
+                  <p class="ex-muted">補考成績在診斷簿輸入、重新匯入後，這一筆會自動從名單消失。缺考直接安排補考；未達標要全部項目 KPI 達 ${minRate}% 才安排（KPI 欄是全部項目完成數）。</p></div>`;
+            }
         } catch (e) { console.warn("補考名單讀取失敗", e); }
         box.innerHTML = mkCard || `<div class="ex-card">補考名單讀取失敗，請稍後再試。</div>`;
     }
