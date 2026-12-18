@@ -5965,7 +5965,7 @@ window.ExamUI = (function () {
             ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span></td></tr>`; }).join("")}
           </tbody></table></div>
           <p class="ex-muted">${s.pass} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
-          ${s.comment ? `<div class="ex-comment"><b>老師的話</b>\n${esc(s.comment)}</div>` : ""}</div>`;
+          </div>`;
         box.querySelector(".ex-pick").onchange = e => drawStudent(box, sheets, e.target.value);
     }
     async function student(box, api) {
@@ -6096,7 +6096,7 @@ window.ExamUI = (function () {
                 </tbody></table></div>` : ""}
               ${dup ? `<p class="ex-muted" style="color:#be123c">有兩個姓名對到同一位學生，請修正。</p>` : ""}
               ${grade && skipped.length ? `<p class="ex-muted" style="color:#be123c">這 ${skipped.length} 位不會匯入：${esc(skipped.join("、"))}</p>` : ""}
-              ${old ? `<p class="ex-muted">這個年級和期間已經匯過：分數會整份換新，老師的話與發布狀態保留。${old.published ? "<b>目前是已發布，匯入後家長立刻看到新分數。</b>" : ""}</p>` : ""}
+              ${old ? `<p class="ex-muted">這個年級和期間已經匯過：分數會整份換新，發布狀態保留。${old.published ? "<b>目前是已發布，匯入後家長立刻看到新分數。</b>" : ""}</p>` : ""}
               <div class="ex-row" style="margin-top:8px"><button class="ex-btn pri i-go"${plan.ok ? "" : " disabled"}>${old ? "覆蓋匯入" : "匯入"}</button><button class="ex-btn i-cancel">取消</button></div>`;
         }
         h += `</div>`;
@@ -6115,9 +6115,7 @@ window.ExamUI = (function () {
               <div class="ex-row ex-head"><span class="ex-chip ${S.published ? "good" : "mute"}">${S.published ? "已發布：家長看得到" : "未發布：只有老師看得到"}</span>
                 <span class="ex-row"><button class="ex-btn pri s-pub">${S.published ? "收回" : "發布給家長"}</button><button class="ex-btn red s-del">刪除</button></span></div>
               <div class="ex-scroll"><table><thead><tr><th class="l">姓名</th>${tests.map(t => `<th>${esc(tname(t))}</th>`).join("")}</tr></thead><tbody>
-                ${rows.map(st => `<tr><td class="l">${esc(st.name)}</td>${tests.map(t => cell(t, st)).join("")}</tr>`).join("")}</tbody></table></div></div>
-              <div class="ex-card"><h3 style="margin-bottom:8px">老師的話</h3><textarea class="s-comment" maxlength="2000" placeholder="可以貼上診斷簿產生的評語">${esc(S.comment)}</textarea>
-                <p class="ex-muted">同年級家長都看得到這段話，貼上後請刪掉點名個別孩子的句子。</p><button class="ex-btn pri s-save">儲存</button></div>`;
+                ${rows.map(st => `<tr><td class="l">${esc(st.name)}</td>${tests.map(t => cell(t, st)).join("")}</tr>`).join("")}</tbody></table></div></div>`;
         }
         box.innerHTML = h;
 
@@ -6169,7 +6167,6 @@ window.ExamUI = (function () {
         const S = data.sheet;
         on(".s-pub", "click", () => run(() => api.updateSheet(S.id, { published: !S.published })));
         on(".s-del", "click", () => { if (confirm("確定刪除這份成績單？分數會一起刪除。")) run(() => api.deleteSheet(S.id)); });
-        on(".s-save", "click", () => run(() => api.updateSheet(S.id, { comment: q(".s-comment").value.replace(/^[\r\n]+/, "").replace(/\s+$/, "") })));
     }
 
     return { student, teacher, readExport, guessDates };
