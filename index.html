@@ -372,7 +372,7 @@
                         <i class="fa-solid fa-clock-rotate-left block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">紀錄</span><span class="hidden sm:inline">送審紀錄</span>
                     </button>
                     <button id="tabExamBtn" onclick="switchTeacherTab('exam')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
-                        <i class="fa-solid fa-chart-column block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">成績</span><span class="hidden sm:inline">平時考成績</span>
+                        <i class="fa-solid fa-chart-column block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">成績</span><span class="hidden sm:inline">平時考成績</span><span id="examBadge" class="hidden ml-1 bg-rose-500 text-white text-[10px] font-bold rounded-full px-1.5 align-middle">0</span>
                     </button>
                     <button id="tabSubjectsBtn" onclick="switchTeacherTab('subjects')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-shapes block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">設定</span><span class="hidden sm:inline">科目與年級設定</span>
@@ -3124,6 +3124,7 @@ function renderTeacherDashboard() {
     populateTeacherFilterDropdowns();
     renderSubjectCompletionRates();
     renderKpiOverview();
+    if (typeof examRefreshBadge_ === "function") examRefreshBadge_();
     renderTeacherTasksTable();
     renderDispatchManagement();
     renderStudentsCards();
@@ -6058,7 +6059,27 @@ window.ExamUI = (function () {
         } catch (e) { box.innerHTML = `<div class="ex-card">成績資料讀取失敗：${esc(e.message || e)}</div>`; return; }
 
         const imp = state.imp;
-        let h = `<div class="ex-card"><div class="ex-row ex-head"><h3>從診斷簿匯入</h3></div>
+        // 補考名單：已登記、還沒有補考成績的人。補考成績匯入後會自動消失
+        let mkCard = "";
+        try {
+            const pend = (api.listMakeups ? await api.listMakeups() : []).filter(m => m.makeup == null)
+                .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+            if (api.onMakeupCount) api.onMakeupCount(pend.length);
+            const minRate = api.makeupMinRate || 88;
+            if (pend.length) {
+                mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip warn">${pend.length} 人次待補考</span></div>
+                  <div class="ex-scroll"><table><thead><tr><th class="l">學生</th><th>測驗</th><th>原成績</th><th>登記日</th><th>KPI</th></tr></thead><tbody>
+                  ${pend.map(m => {
+                      const absent = m.mark === "缺" || m.score == null, k = api.studentKpi ? api.studentKpi(m.studentId) : null;
+                      const low = !absent && k && k.total > 0 && k.completed * 100 < minRate * k.total;
+                      const d = new Date(m.createdAt).toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", timeZone: "Asia/Taipei" });
+                      return `<tr><td class="l">${esc(m.name)}</td><td>${esc(tname(m))}</td><td class="${absent ? "" : "low"}">${absent ? "缺考" : fmt(m.score)}</td><td>${esc(d)}</td>
+                        <td>${k && k.total ? `<span style="${low ? "color:#be123c;font-weight:700" : ""}">${k.completed}/${k.total}（${k.rate}%）</span>${low ? `<br><small>要先完成進度</small>` : ""}` : "—"}</td></tr>`; }).join("")}
+                  </tbody></table></div>
+                  <p class="ex-muted">補考成績在診斷簿輸入、重新匯入後，這一筆會自動從名單消失。缺考直接安排補考；未達標要全部項目 KPI 達 ${minRate}% 才安排（KPI 欄是全部項目完成數）。</p></div>`;
+            }
+        } catch (e) { console.warn("補考名單讀取失敗", e); }
+        let h = mkCard + `<div class="ex-card"><div class="ex-row ex-head"><h3>從診斷簿匯入</h3></div>
             <div class="ex-row"><input type="file" class="i-file" accept=".csv,text/csv" aria-label="選擇診斷簿匯出的 CSV"></div>
             <div style="margin-top:8px"><div class="ex-muted">貼上診斷簿「複製給學習通」或「複製全部班級」的內容：</div>
               <textarea class="i-text" style="min-height:70px;margin-top:6px" placeholder="在這裡貼上"></textarea><button class="ex-btn pri i-read" style="margin-top:6px">讀取貼上的內容</button></div>
@@ -6224,6 +6245,24 @@ const examApi_ = {
         return sbDo_(await sb.rpc("teacher_import_exam", { p_grade: v.grade, p_start: v.start, p_end: v.end, p_tests: v.tests }), "匯入失敗");
     },
     async studentReport(id) { return sbCheck_(await sb.rpc("teacher_get_student_exam", { p_student: String(id) }), "讀取成績失敗") || []; },
+    async listMakeups() {
+        const reqs = sbCheck_(await sb.from("exam_makeup_requests").select("*").order("created_at"), "讀取補考登記失敗");
+        if (!reqs.length) return [];
+        const sheetIds = [...new Set(reqs.map(r => r.sheet_id))], sids = [...new Set(reqs.map(r => r.student_id))];
+        const sheets = sbCheck_(await sb.from("exam_sheets").select("*").in("id", sheetIds), "讀取成績單失敗");
+        const tests = sbCheck_(await sb.from("exam_tests").select("id,sheet_id,subject,unit,type").in("sheet_id", sheetIds), "讀取測驗失敗");
+        const rows = tests.length ? await sbSelectAll_(() => sb.from("exam_scores").select("*").in("test_id", tests.map(t => t.id)).in("student_id", sids).order("test_id").order("student_id")) : [];
+        const names = new Map(examStudents_().map(x => [x.id, x.name])), num = v => v == null ? null : Number(v);
+        return reqs.map(r => {
+            const sh = sheets.find(x => x.id === r.sheet_id), t = tests.find(x => x.sheet_id === r.sheet_id && x.subject === r.subject && x.unit === r.unit && x.type === r.type);
+            const sc = t ? rows.find(x => x.test_id === t.id && x.student_id === r.student_id) : null;
+            return { studentId: r.student_id, name: names.get(r.student_id) || r.student_id, grade: sh ? sh.grade : "", subject: r.subject, unit: r.unit, type: r.type,
+                createdAt: r.created_at, score: sc ? num(sc.score) : null, mark: sc ? sc.mark : null, makeup: sc ? num(sc.makeup) : null };
+        });
+    },
+    studentKpi: id => getStudentKpi(id, 'all'),
+    makeupMinRate: 88,
+    onMakeupCount: n => examSetBadge_(n),
     async requestMakeup(sheetId, t, cancel) {
         return sbDo_(await sb.rpc("student_request_makeup", { p_sheet: sheetId, p_subject: t.subject, p_unit: t.unit, p_type: t.type, p_cancel: !!cancel }), "登記失敗");
     },
@@ -6259,6 +6298,17 @@ function setStudentPane_(p) {
 }
 /* 全部項目的 KPI 沒到 88% 不能登記補考（沒有任何項目就不擋）。目前只擋畫面；之後開放給學生時要在資料庫也擋 */
 const EXAM_MAKEUP_MIN_RATE_ = 88;
+function examSetBadge_(n) {
+    const el = document.getElementById("examBadge"); if (!el) return;
+    el.textContent = n; el.classList.toggle("hidden", !n);
+    el.title = n + " 人次待補考";
+}
+let examBadgeAt_ = 0;
+function examRefreshBadge_() {   // 不用打開「平時考成績」就能看到有人登記補考；每分鐘最多查一次
+    if (Date.now() - examBadgeAt_ < 60000) return;
+    examBadgeAt_ = Date.now();
+    examApi_.listMakeups().then(l => examSetBadge_(l.filter(m => m.makeup == null).length)).catch(() => {});
+}
 function examMakeupGate_(studentId) {
     const k = getStudentKpi(studentId, 'all');
     if (k.total === 0 || k.completed * 100 >= EXAM_MAKEUP_MIN_RATE_ * k.total) return { ok: true };
