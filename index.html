@@ -6042,7 +6042,7 @@ window.ExamUI = (function () {
         const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
         const roster0 = imp ? api.roster() : [], grades0 = [...new Set(roster0.map(s => s.grade))];
         const autoPlan = G => {
-            if (!grades0.includes(G.grade)) return { G, why: `學習通沒有「${G.grade}」這個年級` };
+            if (!grades0.includes(G.grade)) return { G, why: `目前登入的班級沒有${G.grade}的學生，請切換到有${G.grade}的班級再匯入` };
             const pool = roster0.filter(s => s.grade === G.grade), names = [...new Set(G.rows.map(r => r.name))];
             const match = new Map(names.map(n => { const hit = pool.filter(s => norm(s.name) === norm(n)); return [n, hit.length === 1 ? hit[0].id : ""]; }));
             const used = [...match.values()].filter(Boolean);
