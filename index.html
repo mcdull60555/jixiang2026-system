@@ -5958,7 +5958,7 @@ window.ExamUI = (function () {
         const mkBtn = (t, i, k) => {
             if (k !== "warn" || t.makeup != null || !api || !api.requestMakeup) return "";
             if (t.requested) return `<br><span class="ex-chip ok" style="margin-top:4px">已登記補考</span><button class="ex-btn sm mk-btn" data-i="${i}" data-cancel="1">取消</button>`;
-            return `<br><button class="ex-btn sm mk-btn ${gate.ok ? "pri" : "off"}" data-i="${i}" style="margin:4px 0 0">登記補考</button>`;
+            return `<br><button class="ex-btn sm mk-btn ${gate.ok || t.mark === "缺" ? "pri" : "off"}" data-i="${i}" style="margin:4px 0 0">登記補考</button>`;
         };
         box.innerHTML = `<div class="ex-card">
           <div class="ex-row ex-head"><h3>📊 我的平時考成績</h3>
@@ -5980,7 +5980,7 @@ window.ExamUI = (function () {
             const t = s.tests[+btn.dataset.i], gate = api && api.makeupGate ? api.makeupGate() : { ok: true };
             if (btn.dataset.cancel) {
                 if (!confirm("要取消這個測驗的補考登記嗎？")) return;
-            } else if (!gate.ok) { alert(gate.message); return; }
+            } else if (!gate.ok && t.mark !== "缺") { alert(gate.message); return; }   // 缺考不受 KPI 限制
             else if (!confirm(`要登記補考：${tname(t)}？`)) return;
             if (api && api.preview) { alert("這是老師預覽，學生本人登入後才能登記補考。"); return; }
             try { await api.requestMakeup(s.id, t, !!btn.dataset.cancel); drawStudent(box, await api.myReport(), s.id, api); }
