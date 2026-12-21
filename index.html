@@ -6368,15 +6368,14 @@ function renderStudentExam_(studentId) {
     const box = document.getElementById("studentExamBox"), soon = document.getElementById("stScoreSoon");
     if (!box) return;
     setStudentPane_(stPane_);
-    // 成績單目前只有老師（含老師切到學生端預覽）看得到；學生與家長先顯示「規劃中」
-    if (!isTeacherLoggedIn) { box.innerHTML = ""; examStudentKey_ = ""; soon?.classList.remove("hidden"); return; }
+    // 老師（切到學生端預覽）看指定學生；學生／家長登入後看自己已發布的成績單（資料庫只回傳自己的、而且已發布的）
     soon?.classList.add("hidden");
     if (studentId === examStudentKey_ && Date.now() - examStudentAt_ < 30000) return;
     examStudentKey_ = studentId; examStudentAt_ = Date.now();
     box.innerHTML = "<div></div>";
     ExamUI.student(box.firstChild, Object.assign({}, examApi_, {
-        myReport: () => examApi_.studentReport(studentId),
-        preview: true,   // 目前只有老師預覽看得到；開放給學生時改成 false
+        myReport: () => isTeacherLoggedIn ? examApi_.studentReport(studentId) : examApi_.myReport(),
+        preview: !!isTeacherLoggedIn,   // 老師預覽：不能登記補考；學生本人才可以
         makeupGate: () => examMakeupGate_(studentId)
     }));
 }
