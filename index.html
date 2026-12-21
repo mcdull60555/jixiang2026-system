@@ -5934,9 +5934,9 @@ window.ExamUI = (function () {
 .ex-card th,.ex-card td{border-bottom:1px solid #e2e8f0;padding:6px 7px;text-align:center;white-space:nowrap}
 .ex-card th{color:#64748b;font-size:12px;background:#f8fafc;position:sticky;top:0;z-index:1}
 .ex-card td.l,.ex-card th.l{text-align:left;position:sticky;left:0;background:#fff;font-weight:700}
-.ex-card .ex-diag .ex-sc{font-size:17px}.ex-card .ex-diag small.ex-d{font-size:11px}
+.ex-card .ex-diag .ex-sc{font-size:20px}.ex-card .ex-diag small.ex-d{font-size:13px}.ex-card .ex-diag td.l{font-size:16px}.ex-card .ex-diag th{font-size:14px}.ex-card .ex-diag .ex-chip{font-size:14px}
 .ex-card small.ex-d{color:#64748b;font-weight:400}.ex-card .ex-sc{font-size:17px}.ex-card .ex-sc.full{color:#15803d}.ex-card .ex-sc.low{color:#be123c}
-@media(min-width:768px){.ex-stu table{font-size:16px}.ex-stu th{font-size:14px}.ex-stu th,.ex-stu td{padding:10px 12px}.ex-stu .ex-sc{font-size:24px}.ex-stu .ex-diag .ex-sc{font-size:18px}.ex-stu .ex-chip{font-size:14px}}
+@media(min-width:768px){.ex-stu table{font-size:16px}.ex-stu th{font-size:14px}.ex-stu th,.ex-stu td{padding:10px 12px}.ex-stu .ex-sc{font-size:24px}.ex-stu .ex-diag .ex-sc{font-size:20px}.ex-stu .ex-chip{font-size:14px}}
 .ex-card th.l{background:#f8fafc;z-index:2}
 .ex-card input.ex-cell{width:56px;text-align:center}
 .ex-card .low{color:#be123c;background:#fff1f2;font-weight:700}
@@ -5982,7 +5982,7 @@ window.ExamUI = (function () {
             const types = TYPE_ORDER.filter(ty => list.some(t => t.type === ty)).concat([...new Set(list.map(t => t.type))].filter(ty => !TYPE_ORDER.includes(ty)));
             const hasPair = types.includes("學後測") && types.includes("單元測");
             const sAvg = mean(list.map(num).filter(v => v != null)), cAvg = mean(list.map(t => t.classAvg).filter(v => v != null));
-            h += `<div style="margin-bottom:12px"><div class="ex-row" style="justify-content:space-between;margin-bottom:4px"><b>${esc(subj)}</b><span class="ex-muted" style="font-size:16px">我的平均 <b style="color:#1e293b;font-size:24px">${fmt(sAvg)}</b>${cAvg != null ? `　班平均 <b style="color:#475569;font-size:24px">${fmt(cAvg)}</b>` : ""}</span></div>
+            h += `<div style="margin-bottom:12px"><div class="ex-row" style="justify-content:space-between;margin-bottom:4px"><b>${esc(subj)}</b><span class="ex-muted" style="font-size:16px">科目平均 <b style="color:#1e293b;font-size:24px">${fmt(sAvg)}</b>${cAvg != null ? `　班級 <span style="color:#475569;font-size:18px">${fmt(cAvg)}</span>` : ""}</span></div>
               <div class="ex-scroll"><table><thead><tr><th class="l">單元</th>${types.map(ty => `<th>${esc(ty)}</th>`).join("")}${hasPair ? "<th>學後→單元</th>" : ""}<th>診斷</th></tr></thead><tbody>`;
             for (const u of units) {
                 const row = {}; list.filter(t => t.unit === u).forEach(t => { row[t.type] = t; });
