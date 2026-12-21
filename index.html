@@ -5963,6 +5963,11 @@ window.ExamUI = (function () {
     function drawStudent(box, sheets, pick, api) {
         if (!sheets.length) { box.innerHTML = '<div class="ex-card" style="text-align:center;color:#64748b">這位學生還沒有成績單</div>'; return; }
         const s = sheets.find(x => x.id === pick) || sheets[0];
+        {   // 依考程排：科目固定順序，同科依單元編號由小到大（L7、L8、L9；U6、U7、U8）
+            const SUBJ = ["國語", "英語", "數學", "社會", "自然"], col = new Intl.Collator("zh-Hant", { numeric: true });
+            const so = x => { const i = SUBJ.indexOf(x.subject); return i < 0 ? SUBJ.length : i; };
+            s.tests = s.tests.map((t, i) => [t, i]).sort((a, b) => so(a[0]) - so(b[0]) || col.compare(String(a[0].subject), String(b[0].subject)) || col.compare(String(a[0].unit), String(b[0].unit)) || col.compare(String(a[0].type || ""), String(b[0].type || "")) || a[1] - b[1]).map(x => x[0]);
+        }
         const need = s.tests.filter(t => (t.mark === "缺" || (t.score != null && t.score < passFor(t.subject, s.pass))) && t.makeup == null);   // 補考只有一次：有補考成績就不再算待補考
         const hasAvg = s.tests.some(t => t.classAvg != null);
         const gate = api && api.makeupGate ? api.makeupGate() : { ok: true };
