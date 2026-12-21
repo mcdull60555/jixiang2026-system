@@ -5948,7 +5948,7 @@ window.ExamUI = (function () {
 .ex-chip.warn{background:#ffe4e6;color:#be123c}.ex-chip.mute{background:#f1f5f9;color:#64748b}
 .ex-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .ex-tile{border:1px solid #e2e8f0;border-radius:10px;padding:8px;text-align:center}
-.ex-tile small{display:block;color:#64748b;font-size:11px}.ex-tile b{font-size:20px}
+.ex-tile small{display:block;color:#64748b;font-size:11px}.ex-tile b{display:block;font-size:20px;line-height:1.5;white-space:nowrap}
 .ex-muted{color:#64748b;font-size:12px;line-height:1.6;margin:6px 0 0}
 .ex-comment{white-space:pre-wrap;background:#f8fafc;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.8;margin-top:10px}`;
     function style() {
@@ -6026,7 +6026,7 @@ window.ExamUI = (function () {
           <div class="ex-tiles" style="grid-template-columns:repeat(${s.classAvgAll != null ? 4 : 3},minmax(0,1fr))">
             <div class="ex-tile"><small>我的平均</small><b>${fmt(s.avg)}</b></div>
             ${s.classAvgAll != null ? `<div class="ex-tile"><small>班上平均</small><b>${fmt(s.classAvgAll)}</b></div>` : ""}
-            <div class="ex-tile"><small>名次</small><b${s.rank ? "" : ' style="font-size:15px;line-height:1.7"'}>${s.rank ? "第 " + s.rank + " 名" : s.tests.some(t => t.mark === "缺") ? "不排名" : "未進前三"}</b></div>
+            <div class="ex-tile"><small>名次</small><b style="font-size:17px">${s.rank ? "第 " + s.rank + " 名" : s.tests.some(t => t.mark === "缺") ? "不排名" : "未進前三"}</b></div>
             <div class="ex-tile"><small>待補考</small><b style="color:${need.length ? "#be123c" : "inherit"}">${need.length}</b></div></div>
           <div class="ex-scroll"><table><thead><tr><th class="l">測驗</th><th>我的分數</th>${hasAvg ? "<th>班平均</th>" : ""}<th>狀態</th></tr></thead><tbody>
           ${s.tests.map((t, i) => {
