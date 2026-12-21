@@ -5927,6 +5927,8 @@ window.ExamUI = (function () {
 .ex-card th,.ex-card td{border-bottom:1px solid #e2e8f0;padding:6px 7px;text-align:center;white-space:nowrap}
 .ex-card th{color:#64748b;font-size:12px;background:#f8fafc;position:sticky;top:0;z-index:1}
 .ex-card td.l,.ex-card th.l{text-align:left;position:sticky;left:0;background:#fff;font-weight:700}
+.ex-card .ex-sc{font-size:17px}.ex-card .ex-sc.full{color:#15803d}.ex-card .ex-sc.low{color:#be123c}
+@media(min-width:768px){.ex-stu table{font-size:16px}.ex-stu th{font-size:14px}.ex-stu th,.ex-stu td{padding:10px 12px}.ex-stu .ex-sc{font-size:24px}.ex-stu .ex-chip{font-size:14px}}
 .ex-card th.l{background:#f8fafc;z-index:2}
 .ex-card input.ex-cell{width:56px;text-align:center}
 .ex-card .low{color:#be123c;background:#fff1f2;font-weight:700}
@@ -5957,6 +5959,7 @@ window.ExamUI = (function () {
     }
 
     /* ---------- 學生／家長 ---------- */
+    const scCls = (v, t, s) => v == null || t.mark ? "" : v >= 100 ? "full" : v < passFor(t.subject, s.pass) ? "low" : "";   // 滿分綠、未達標紅
     function drawStudent(box, sheets, pick, api) {
         if (!sheets.length) { box.innerHTML = '<div class="ex-card" style="text-align:center;color:#64748b">這位學生還沒有成績單</div>'; return; }
         const s = sheets.find(x => x.id === pick) || sheets[0];
@@ -5968,7 +5971,7 @@ window.ExamUI = (function () {
             if (t.requested) return `<br><span class="ex-chip ok" style="margin-top:4px">已登記補考</span><button class="ex-btn sm mk-btn" data-i="${i}" data-cancel="1">取消</button>`;
             return `<br><button class="ex-btn sm mk-btn ${gate.ok || t.mark === "缺" ? "pri" : "off"}" data-i="${i}" style="margin:4px 0 0">登記補考</button>`;
         };
-        box.innerHTML = `<div class="ex-card">
+        box.innerHTML = `<div class="ex-card ex-stu">
           <div class="ex-row ex-head"><h3>📊 我的平時考成績</h3>
             <select class="ex-pick" aria-label="成績單期間">${sheets.map(x => `<option value="${esc(x.id)}"${x.id === s.id ? " selected" : ""}>${esc(x.grade)}　${period(x)}${x.published === false ? "（未發布）" : ""}</option>`).join("")}</select></div>
           <div class="ex-tiles" style="grid-template-columns:repeat(${s.classAvgAll != null ? 4 : 3},minmax(0,1fr))">
@@ -5982,7 +5985,7 @@ window.ExamUI = (function () {
             // 缺考：補考成績直接登在成績欄，照一般成績判定；未達標：原成績不動，補考成績顯示在狀態欄
             const [k, label] = mk && absentT ? status(t.makeup, null, s, t.subject) : mk && t.makeup >= passFor(t.subject, s.pass) ? ["ok", "補考通過"] : status(t.score, t.mark, s, t.subject);
             return `<tr><td class="l">${esc(tname(t))}</td>
-            <td><b>${mk && absentT ? fmt(t.makeup) : t.mark ? esc(t.mark) : fmt(t.score)}</b>${mk && absentT ? `<br><small>（補考）</small>` : ""}</td>
+            <td><b class="ex-sc ${scCls(mk && absentT ? t.makeup : t.score, t, s)}">${mk && absentT ? fmt(t.makeup) : t.mark ? esc(t.mark) : fmt(t.score)}</b>${mk && absentT ? `<br><small>（補考）</small>` : ""}</td>
             ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
           <p class="ex-muted">國語、社會、自然 ${s.pass} 分以上達標，數學 ${MATH_PASS} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
