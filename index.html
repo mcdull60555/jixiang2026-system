@@ -5911,6 +5911,12 @@ window.ExamUI = (function () {
     const fmt = n => n == null ? "—" : String(Math.round(Number(n) * 100) / 100);
     const period = s => `${String(s.start).slice(5).replace("-", "/")} ～ ${String(s.end).slice(5).replace("-", "/")}`;
     const tname = t => `${t.subject} ${t.unit}${t.type === "測驗" ? "" : " " + t.type}`;
+    const shortD = d => d ? (+String(d).slice(5, 7)) + "/" + (+String(d).slice(8, 10)) : "";
+    /* 測驗排序：先依考試日期（沒有日期的排最後），同一天依科目固定順序，同科依單元編號由小到大 */
+    const SUBJ_ORDER = ["國語", "英語", "數學", "社會", "自然"], natCol = new Intl.Collator("zh-Hant", { numeric: true });
+    const subjRank = x => { const i = SUBJ_ORDER.indexOf(x); return i < 0 ? SUBJ_ORDER.length : i; };
+    const testOrder = (a, b) => { const da = a.date || "9999-99-99", db = b.date || "9999-99-99";
+        return (da < db ? -1 : da > db ? 1 : 0) || subjRank(a.subject) - subjRank(b.subject) || natCol.compare(String(a.subject), String(b.subject)) || natCol.compare(String(a.unit), String(b.unit)) || natCol.compare(String(a.type || ""), String(b.type || "")); };
 
     const css = `
 .ex-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(15,23,42,.05);color:#1e293b}
@@ -5927,7 +5933,7 @@ window.ExamUI = (function () {
 .ex-card th,.ex-card td{border-bottom:1px solid #e2e8f0;padding:6px 7px;text-align:center;white-space:nowrap}
 .ex-card th{color:#64748b;font-size:12px;background:#f8fafc;position:sticky;top:0;z-index:1}
 .ex-card td.l,.ex-card th.l{text-align:left;position:sticky;left:0;background:#fff;font-weight:700}
-.ex-card .ex-sc{font-size:17px}.ex-card .ex-sc.full{color:#15803d}.ex-card .ex-sc.low{color:#be123c}
+.ex-card small.ex-d{color:#64748b;font-weight:400}.ex-card .ex-sc{font-size:17px}.ex-card .ex-sc.full{color:#15803d}.ex-card .ex-sc.low{color:#be123c}
 @media(min-width:768px){.ex-stu table{font-size:16px}.ex-stu th{font-size:14px}.ex-stu th,.ex-stu td{padding:10px 12px}.ex-stu .ex-sc{font-size:24px}.ex-stu .ex-chip{font-size:14px}}
 .ex-card th.l{background:#f8fafc;z-index:2}
 .ex-card input.ex-cell{width:56px;text-align:center}
@@ -5963,11 +5969,7 @@ window.ExamUI = (function () {
     function drawStudent(box, sheets, pick, api) {
         if (!sheets.length) { box.innerHTML = '<div class="ex-card" style="text-align:center;color:#64748b">這位學生還沒有成績單</div>'; return; }
         const s = sheets.find(x => x.id === pick) || sheets[0];
-        {   // 依考程排：科目固定順序，同科依單元編號由小到大（L7、L8、L9；U6、U7、U8）
-            const SUBJ = ["國語", "英語", "數學", "社會", "自然"], col = new Intl.Collator("zh-Hant", { numeric: true });
-            const so = x => { const i = SUBJ.indexOf(x.subject); return i < 0 ? SUBJ.length : i; };
-            s.tests = s.tests.map((t, i) => [t, i]).sort((a, b) => so(a[0]) - so(b[0]) || col.compare(String(a[0].subject), String(b[0].subject)) || col.compare(String(a[0].unit), String(b[0].unit)) || col.compare(String(a[0].type || ""), String(b[0].type || "")) || a[1] - b[1]).map(x => x[0]);
-        }
+        s.tests = s.tests.slice().sort(testOrder);   // 依考試日期排，同一天再依科目、單元
         const need = s.tests.filter(t => (t.mark === "缺" || (t.score != null && t.score < passFor(t.subject, s.pass))) && t.makeup == null);   // 補考只有一次：有補考成績就不再算待補考
         const hasAvg = s.tests.some(t => t.classAvg != null);
         const gate = api && api.makeupGate ? api.makeupGate() : { ok: true };
@@ -5989,7 +5991,7 @@ window.ExamUI = (function () {
             const mk = t.makeup != null, absentT = t.mark === "缺";
             // 缺考：補考成績直接登在成績欄，照一般成績判定；未達標：原成績不動，補考成績顯示在狀態欄
             const [k, label] = mk && absentT ? status(t.makeup, null, s, t.subject) : mk && t.makeup >= passFor(t.subject, s.pass) ? ["ok", "補考通過"] : status(t.score, t.mark, s, t.subject);
-            return `<tr><td class="l">${esc(tname(t))}</td>
+            return `<tr><td class="l">${esc(tname(t))}${t.date ? `<br><small class="ex-d">${shortD(t.date)}</small>` : ""}</td>
             <td><b class="ex-sc ${scCls(mk && absentT ? t.makeup : t.score, t, s)}">${mk && absentT ? fmt(t.makeup) : t.mark ? esc(t.mark) : fmt(t.score)}</b>${mk && absentT ? `<br><small>（補考）</small>` : ""}</td>
             ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
@@ -6042,7 +6044,7 @@ window.ExamUI = (function () {
             if (!(v === "缺" || v === "X" || num(v)) || (m && !num(m)) || !g("科目") || !g("單元")) { bad.push(i + 2); return; }
             const key = g("班級") + "｜" + g("期間");
             if (!groups.has(key)) groups.set(key, { key, grade: g("班級"), period: g("期間"), rows: [] });
-            groups.get(key).rows.push({ name: g("姓名"), subject: g("科目"), unit: g("單元"), type: g("類型") || "測驗",
+            groups.get(key).rows.push({ name: g("姓名"), subject: g("科目"), unit: g("單元"), type: g("類型") || "測驗", date: (/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}$/.test(g("日期")) ? g("日期").replace(/\//g, "-").replace(/-(\d)(?=-|$)/g, "-0$1") : ""),
                 score: v === "缺" || v === "X" ? null : Number(v), mark: v === "缺" || v === "X" ? v : null, makeup: m ? Number(m) : null });
         });
         if (bad.length) throw new Error(`第 ${bad.slice(0, 5).join("、")} 列看不懂，整份沒有匯入`);
@@ -6153,7 +6155,7 @@ window.ExamUI = (function () {
             G.rows.forEach(r => {
                 const sid = match.get(r.name); if (!sid) return;
                 const k = [r.subject, r.unit, r.type].join("|");
-                if (!tests.has(k)) tests.set(k, { subject: r.subject, unit: r.unit, type: r.type, scores: [] });
+                if (!tests.has(k)) tests.set(k, { subject: r.subject, unit: r.unit, type: r.type, date: r.date || "", scores: [] });
                 tests.get(k).scores.push({ student_id: sid, score: r.score, mark: r.mark, makeup: r.makeup });
             });
             return [...tests.values()];
@@ -6201,7 +6203,8 @@ window.ExamUI = (function () {
             h += `<div class="ex-card"><div class="ex-row ex-head"><h3>已匯入的成績單</h3>
                 <select class="ex-period" aria-label="期間">${periods.map(p => `<option value="${esc(p.id)}"${pkey(p) === curKey ? " selected" : ""}>${period(p)}${sheets.some(x => pkey(x) === pkey(p) && !x.published) ? "（有未發布）" : ""}</option>`).join("")}</select>
                 <button class="ex-btn pri p-pub">${allPub ? "收回這一期" : `發布這一期（${datas.map(d => d.sheet.grade).join("、")}）`}</button></div></div>`;
-            datas.forEach(({ sheet: S, tests, scores, students, requests }) => {
+            datas.forEach(({ sheet: S, tests: tests0, scores, students, requests }) => {
+                const tests = tests0.slice().sort(testOrder);   // 依考試日期排，同一天再依科目、單元
                 const rows = students.filter(st => scores.some(x => x.studentId === st.id));
                 const cell = (t, st) => {
                     const c = scores.find(x => x.testId === t.id && x.studentId === st.id) || {};
@@ -6211,7 +6214,7 @@ window.ExamUI = (function () {
                 };
                 h += `<div class="ex-card"><div class="ex-row ex-head"><h3>${esc(S.grade)}</h3><span class="ex-chip ${S.published ? "good" : "mute"}">${S.published ? "已發布：家長看得到" : "未發布：只有老師看得到"}</span>
                     <span class="ex-row"><button class="ex-btn red s-del" data-id="${esc(S.id)}">刪除</button></span></div>
-                  <div class="ex-scroll"><table><thead><tr><th class="l">姓名</th>${tests.map(t => `<th>${esc(tname(t))}</th>`).join("")}</tr></thead><tbody>
+                  <div class="ex-scroll"><table><thead><tr><th class="l">姓名</th>${tests.map(t => `<th>${esc(tname(t))}${t.date ? `<br><small style="font-weight:400">${shortD(t.date)}</small>` : ""}</th>`).join("")}</tr></thead><tbody>
                     ${rows.map(st => `<tr><td class="l">${esc(st.name)}</td>${tests.map(t => cell(t, st)).join("")}</tr>`).join("")}</tbody></table></div></div>`;
             });
         }
@@ -6281,7 +6284,7 @@ const examApi_ = {
     },
     async loadSheet(id) {
         const sheet = examMapSheet_(sbCheck_(await sb.from("exam_sheets").select("*").eq("id", id).single(), "讀取成績單失敗"));
-        const tests = sbCheck_(await sb.from("exam_tests").select("id,subject,unit,type").eq("sheet_id", id).order("subject").order("created_at"), "讀取測驗失敗");
+        const tests = sbCheck_(await sb.from("exam_tests").select("id,subject,unit,type,test_date").eq("sheet_id", id).order("subject").order("created_at"), "讀取測驗失敗").map(t => Object.assign({}, t, { date: t.test_date }));
         const ids = tests.map(t => t.id);
         const rows = ids.length ? await sbSelectAll_(() => sb.from("exam_scores").select("*").in("test_id", ids).order("test_id").order("student_id")) : [];
         const num = v => v == null ? null : Number(v);
