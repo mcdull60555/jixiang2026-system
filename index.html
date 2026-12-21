@@ -5915,8 +5915,9 @@ window.ExamUI = (function () {
     /* 測驗排序：先依考試日期（沒有日期的排最後），同一天依科目固定順序，同科依單元編號由小到大 */
     const SUBJ_ORDER = ["國語", "英語", "數學", "社會", "自然"], natCol = new Intl.Collator("zh-Hant", { numeric: true });
     const subjRank = x => { const i = SUBJ_ORDER.indexOf(x); return i < 0 ? SUBJ_ORDER.length : i; };
+    const typeRank = x => { const i = ["學後測", "單元測", "測驗", "小考", "複習考", "段考"].indexOf(x); return i < 0 ? 99 : i; };
     const testOrder = (a, b) => { const da = a.date || "9999-99-99", db = b.date || "9999-99-99";
-        return (da < db ? -1 : da > db ? 1 : 0) || subjRank(a.subject) - subjRank(b.subject) || natCol.compare(String(a.subject), String(b.subject)) || natCol.compare(String(a.unit), String(b.unit)) || natCol.compare(String(a.type || ""), String(b.type || "")); };
+        return (da < db ? -1 : da > db ? 1 : 0) || subjRank(a.subject) - subjRank(b.subject) || natCol.compare(String(a.subject), String(b.subject)) || natCol.compare(String(a.unit), String(b.unit)) || typeRank(a.type) - typeRank(b.type) || natCol.compare(String(a.type || ""), String(b.type || "")); };
 
     const css = `
 .ex-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(15,23,42,.05);color:#1e293b}
@@ -5965,6 +5966,46 @@ window.ExamUI = (function () {
     }
 
     /* ---------- 學生／家長 ---------- */
+    /* 學習診斷（和班級成績診斷簿的「學生診斷」同一套判斷）：各科、各單元的成績、班平均、學後測→單元測的變化 */
+    const TYPE_ORDER = ["學後測", "單元測", "測驗", "小考", "複習考", "段考"];
+    function diagHtml(s) {
+        const pass = t => passFor(t.subject, s.pass), mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+        const num = t => typeof t.score === "number" ? t.score : null;
+        const bySub = new Map();
+        s.tests.slice().sort((a, b) => subjRank(a.subject) - subjRank(b.subject)).forEach(t => { if (!bySub.has(t.subject)) bySub.set(t.subject, []); bySub.get(t.subject).push(t); });
+        const tops = s.tests.filter(t => num(t) != null && num(t) >= s.top).sort((a, b) => num(b) - num(a));
+        let h = `<h3 style="margin:18px 0 8px;font-size:15px">📋 學習診斷</h3>`;
+        if (tops.length) h += `<div style="margin-bottom:10px"><small class="ex-muted">表現優異：</small> ${tops.map(t => `<span class="ex-chip good" style="margin:2px">${esc(tname(t))} ${fmt(num(t))}</span>`).join("")}</div>`;
+        for (const [subj, list] of bySub) {
+            const units = [...new Set(list.map(t => t.unit))];
+            const types = TYPE_ORDER.filter(ty => list.some(t => t.type === ty)).concat([...new Set(list.map(t => t.type))].filter(ty => !TYPE_ORDER.includes(ty)));
+            const hasPair = types.includes("學後測") && types.includes("單元測");
+            const sAvg = mean(list.map(num).filter(v => v != null)), cAvg = mean(list.map(t => t.classAvg).filter(v => v != null));
+            h += `<div style="margin-bottom:12px"><div class="ex-row" style="justify-content:space-between;margin-bottom:4px"><b>${esc(subj)}</b><small class="ex-muted">我的平均 <b style="color:#1e293b">${fmt(sAvg)}</b>${cAvg != null ? `　班平均 ${fmt(cAvg)}` : ""}</small></div>
+              <div class="ex-scroll"><table><thead><tr><th class="l">單元</th>${types.map(ty => `<th>${esc(ty)}</th>`).join("")}${hasPair ? "<th>學後→單元</th>" : ""}<th>診斷</th></tr></thead><tbody>`;
+            for (const u of units) {
+                const row = {}; list.filter(t => t.unit === u).forEach(t => { row[t.type] = t; });
+                const ts = Object.values(row), P = pass(ts[0]);
+                const a = row["學後測"] ? num(row["學後測"]) : null, b = row["單元測"] ? num(row["單元測"]) : null;
+                const absent = ts.some(t => t.mark === "缺" && t.makeup == null);
+                const failing = ts.filter(t => num(t) != null && num(t) < P && !(t.makeup != null && t.makeup >= P));
+                const below = ts.filter(t => num(t) != null && t.classAvg != null && num(t) < t.classAvg - 8 && !(t.makeup != null && t.makeup >= P));
+                const vals = ts.map(num).filter(v => v != null);
+                let chip = ["mute", "—"];
+                if (absent) chip = ["warn", "待補考"];
+                else if (failing.length) chip = a != null && b != null && a >= P && b < P ? ["warn", "學後會，單元測退步"] : a != null && b != null && a < P && b >= P ? ["ok", "已追上"] : ["warn", "需加強"];
+                else if (below.length) chip = ["warn", "低於班平均"];
+                else if (vals.length && vals.every(v => v >= s.top)) chip = ["good", "穩定優異"];
+                else if (vals.length) chip = ["ok", "穩定"];
+                h += `<tr><td class="l">${esc(u)}</td>${types.map(ty => { const t = row[ty]; if (!t) return `<td class="ex-muted">—</td>`;
+                    return `<td>${t.mark === "缺" && t.score == null ? `<b class="ex-sc low">缺</b>` : `<b class="ex-sc ${scCls(num(t), t, s)}">${fmt(num(t))}</b>`}${t.classAvg != null ? `<br><small class="ex-d">班 ${fmt(t.classAvg)}</small>` : ""}${t.makeup != null ? `<br><small class="ex-d">補考 ${fmt(t.makeup)}</small>` : ""}</td>`; }).join("")}`;
+                if (hasPair) { if (a != null && b != null) { const d = b - a; h += `<td><b style="color:${d >= 3 ? "#15803d" : d <= -3 ? "#be123c" : "#64748b"}">${d > 0 ? "+" : ""}${fmt(d)}</b></td>`; } else h += `<td class="ex-muted">—</td>`; }
+                h += `<td><span class="ex-chip ${chip[0]}">${chip[1]}</span></td></tr>`;
+            }
+            h += `</tbody></table></div></div>`;
+        }
+        return h;
+    }
     const scCls = (v, t, s) => v == null || t.mark ? "" : v >= 100 ? "full" : v < passFor(t.subject, s.pass) ? "low" : "";   // 滿分綠、未達標紅
     function drawStudent(box, sheets, pick, api) {
         if (!sheets.length) { box.innerHTML = '<div class="ex-card" style="text-align:center;color:#64748b">這位學生還沒有成績單</div>'; return; }
@@ -5995,6 +6036,7 @@ window.ExamUI = (function () {
             <td><b class="ex-sc ${scCls(mk && absentT ? t.makeup : t.score, t, s)}">${mk && absentT ? fmt(t.makeup) : t.mark ? esc(t.mark) : fmt(t.score)}</b>${mk && absentT ? `<br><small>（補考）</small>` : ""}</td>
             ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
+          ${diagHtml(s)}
           <p class="ex-muted">國語、社會、自然 ${s.pass} 分以上達標，數學 ${MATH_PASS} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
           </div>`;
         box.querySelector(".ex-pick").onchange = e => drawStudent(box, sheets, e.target.value, api);
