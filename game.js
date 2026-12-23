@@ -30,20 +30,36 @@
         box.classList.toggle("hidden", !on);
         document.body.style.overflow = on ? "hidden" : "";
     }
+    // 頭像只顯示等級；遊戲入口「每週討伐」放在上週 KPI 卡右邊
     function setAvatar(box, d) {
         const av = document.getElementById("studentAvatarContainer");
-        if (!av) return;
-        let tag = document.getElementById("gameAvatarTag");
-        if (!d) { av.onclick = null; av.style.cursor = ""; if (tag) tag.remove(); openSid = null; showPanel(box); return; }
-        if (!tag) {
-            tag = document.createElement("div");
-            tag.id = "gameAvatarTag";
-            tag.className = "absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap bg-amber-400 text-slate-900 text-[10px] font-black rounded-full px-1.5 shadow cursor-pointer";
-            av.parentElement.appendChild(tag);
+        const last = document.getElementById("studentKpiLastCard");
+        let tag = document.getElementById("gameAvatarTag"), btn = document.getElementById("gameEntry");
+        if (!d) {
+            if (tag) tag.remove();
+            if (btn) { btn.parentElement.style.gridTemplateColumns = ""; btn.remove(); }
+            openSid = null; showPanel(box); return;
         }
-        tag.textContent = `${d.weeks.some(w => w.canClaim) ? "🎁" : "⚔️"} Lv.${d.level}`;
-        av.style.cursor = "pointer";
-        av.onclick = tag.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
+        if (av) {
+            if (!tag) {
+                tag = document.createElement("div");
+                tag.id = "gameAvatarTag";
+                tag.className = "absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap bg-amber-400 text-slate-900 text-[10px] font-black rounded-full px-1.5 shadow";
+                av.parentElement.appendChild(tag);
+            }
+            tag.textContent = `Lv.${d.level}`;
+        }
+        if (!last) return;
+        if (!btn) {
+            btn = document.createElement("button");
+            btn.type = "button";
+            btn.id = "gameEntry";
+            btn.className = "relative w-16 sm:w-28 rounded-xl border-2 border-rose-300 bg-gradient-to-b from-rose-500 to-orange-500 text-white shadow-sm active:scale-95";
+            last.after(btn);
+        }
+        btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
+        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
     setInterval(() => {
@@ -174,7 +190,7 @@
         if (box.parentElement !== document.body) document.body.appendChild(box);
         box.className = "fixed inset-0 z-[9000] bg-slate-900/60 overflow-y-auto p-3";
         box.innerHTML = `<div class="bg-white rounded-xl p-3 sm:p-4 shadow-xl space-y-3 max-w-md mx-auto">
-            <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base">⚔️ ${jobName} Lv.${d.level}</h3><span class="ml-auto text-xs font-bold text-amber-600">🎁 寶箱 ${d.trophies}</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
+            <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><span class="ml-auto text-xs font-bold text-amber-600">🎁 寶箱 ${d.trophies}</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
             <div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
                 <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
