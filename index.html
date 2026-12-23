@@ -789,7 +789,7 @@
                 <div id="studentPaneTabs" class="sticky top-14 sm:top-16 z-20 grid grid-cols-3 gap-2 bg-slate-100/95 backdrop-blur py-2" role="tablist">
                     <button type="button" id="stTabTask" onclick="setStudentPane_('task')" role="tab" class="rounded-xl border-2 px-1 py-2.5 font-bold text-sm"><span class="block text-xl leading-tight">📝</span>作業與考卷</button>
                     <button type="button" id="stTabCb" onclick="setStudentPane_('cb')" role="tab" class="rounded-xl border-2 px-1 py-2.5 font-bold text-sm"><span class="block text-xl leading-tight">📖</span>電子聯絡簿</button>
-                    <button type="button" id="stTabScore" onclick="setStudentPane_('score')" role="tab" class="rounded-xl border-2 px-1 py-2.5 font-bold text-sm"><span class="block text-xl leading-tight">📊</span>成績單</button>
+                    <button type="button" id="stTabScore" onclick="setStudentPane_('score')" role="tab" class="rounded-xl border-2 px-1 py-2.5 font-bold text-sm"><span class="block text-xl leading-tight">📊</span>成績單<span id="stScoreDot" class="hidden absolute -top-1.5 -right-1.5 bg-rose-600 text-white text-[11px] font-black rounded-full min-w-[20px] h-5 px-1 flex items-center justify-center shadow">新</span></button>
                 </div>
 
                 <div id="stPaneScore" class="hidden">
@@ -5948,6 +5948,7 @@ window.ExamUI = (function () {
 .ex-chip.warn{background:#ffe4e6;color:#be123c}.ex-chip.mute{background:#f1f5f9;color:#64748b}
 .ex-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .ex-tile{border:1px solid #e2e8f0;border-radius:10px;padding:8px;text-align:center}
+.ex-new{display:inline-block;margin-left:4px;background:#e11d48;color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:1px 7px;vertical-align:middle}
 .ex-tile small{display:block;color:#64748b;font-size:11px}.ex-tile b{display:block;font-size:20px;line-height:1.5;white-space:nowrap}
 .ex-muted{color:#64748b;font-size:12px;line-height:1.6;margin:6px 0 0}
 .ex-comment{white-space:pre-wrap;background:#f8fafc;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.8;margin-top:10px}`;
@@ -6036,7 +6037,7 @@ window.ExamUI = (function () {
             const [k, label] = mk && absentT ? status(t.makeup, null, s, t.subject) : mk && t.makeup >= passFor(t.subject, s.pass) ? ["ok", "補考通過"] : status(t.score, t.mark, s, t.subject);
             return `<tr><td class="l">${esc(tname(t))}${t.date ? `<br><small class="ex-d">${shortD(t.date)}</small>` : ""}</td>
             <td><b class="ex-sc ${scCls(mk && absentT ? t.makeup : t.score, t, s)}">${mk && absentT ? fmt(t.makeup) : t.mark ? esc(t.mark) : fmt(t.score)}</b>${mk && absentT ? `<br><small>（補考）</small>` : ""}</td>
-            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
+            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${t.isNew ? `<span class="ex-new">新成績</span>` : ""}${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
           ${diagHtml(s)}
           <p class="ex-muted">國語、社會、自然 ${s.pass} 分以上達標，數學 ${MATH_PASS} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
@@ -6409,13 +6410,18 @@ function renderTeacherExam_() {
     ExamUI.teacher(box.firstChild, examApi_);
 }
 let stPane_ = "task";
+let exLatestScored_ = 0, exSeenKey_ = "";
 function setStudentPane_(p) {
     stPane_ = p;
+    if (p === "score" && exSeenKey_ && exLatestScored_ && !isTeacherLoggedIn) {   // 學生打開成績單：紅點消失，下次登入不再提醒
+        try { localStorage.setItem(exSeenKey_, String(exLatestScored_)); } catch (e) { }
+        document.getElementById("stScoreDot")?.classList.add("hidden");
+    }
     [["task", "Task"], ["cb", "Cb"], ["score", "Score"]].forEach(([k, n]) => {
         const on = k === p;
         document.getElementById("stPane" + n)?.classList.toggle("hidden", !on);
         const b = document.getElementById("stTab" + n);
-        if (b) { b.setAttribute("aria-selected", on); b.className = "rounded-xl border-2 px-1 py-2.5 font-bold text-sm " + (on ? "bg-[#0A60C4] border-[#0A60C4] text-white" : "bg-white border-slate-300 text-slate-600"); }
+        if (b) { b.setAttribute("aria-selected", on); b.className = "relative rounded-xl border-2 px-1 py-2.5 font-bold text-sm " + (on ? "bg-[#0A60C4] border-[#0A60C4] text-white" : "bg-white border-slate-300 text-slate-600"); }
     });
 }
 /* 全部項目的 KPI（四捨五入到整數）沒到 88% 不能登記補考（沒有任何項目就不擋）。目前只擋畫面；之後開放給學生時要在資料庫也擋 */
@@ -6446,7 +6452,25 @@ function renderStudentExam_(studentId) {
     examStudentKey_ = studentId; examStudentAt_ = Date.now();
     box.innerHTML = "<div></div>";
     ExamUI.student(box.firstChild, Object.assign({}, examApi_, {
-        myReport: () => isTeacherLoggedIn ? examApi_.studentReport(studentId) : examApi_.myReport(),
+        myReport: async () => {
+            if (isTeacherLoggedIn) return examApi_.studentReport(studentId);
+            const rep = await examApi_.myReport();
+            // 老師登記補考／缺考補考成績後，學生端成績單按鈕出現紅點、該測驗標「新成績」，打開成績單後就清掉
+            exSeenKey_ = "exSeen_" + studentId;
+            let seen = 0; try { seen = Number(localStorage.getItem(exSeenKey_)) || 0; } catch (e) { }
+            let latest = 0, fresh = 0;
+            rep.forEach(sh => (sh.tests || []).forEach(t => {
+                const at = t.scoredAt ? Date.parse(t.scoredAt) : 0;
+                if (at > latest) latest = at;
+                t.isNew = at > seen;
+                if (t.isNew) fresh++;
+            }));
+            exLatestScored_ = latest;
+            const dot = document.getElementById("stScoreDot");
+            if (dot) { dot.textContent = fresh; dot.classList.toggle("hidden", !fresh || stPane_ === "score"); dot.title = fresh + " 筆新的補考成績"; }
+            if (fresh && stPane_ === "score") { try { localStorage.setItem(exSeenKey_, String(latest)); } catch (e) { } }
+            return rep;
+        },
         preview: !!isTeacherLoggedIn,   // 老師預覽：不能登記補考；學生本人才可以
         makeupGate: () => examMakeupGate_(studentId)
     }));
