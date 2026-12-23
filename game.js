@@ -22,7 +22,7 @@
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
     const MULTS = [[15, 1.3], [10, 1.2], [5, 1.1]];   // 要跟 sql/phase_s_balance.sql 的 game_mult 一致
     const monsterOf = week => ORDER[Math.floor(Date.parse(week) / 6048e5) % ORDER.length];
-    let lastKey = "", lastAt = 0, busy = false, openSid = null;   // openSid＝目前打開角色視窗的學生
+    let lastKey = "", lastAt = 0, busy = false, openSid = null, panel = "";   // panel＝角色視窗目前展開的區塊；openSid＝目前打開角色視窗的學生
 
     // 角色內容放在彈出視窗，點學生端頭像才打開
     function showPanel(box) {
@@ -43,7 +43,7 @@
         }
         tag.textContent = `${d.weeks.some(w => w.canClaim) ? "🎁" : "⚔️"} Lv.${d.level}`;
         av.style.cursor = "pointer";
-        av.onclick = tag.onclick = () => { openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
+        av.onclick = tag.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
     setInterval(() => {
@@ -111,8 +111,8 @@
                 return `<details class="rounded-lg border ${n === ids.length ? "border-amber-400 bg-amber-50" : "border-slate-200"} p-1.5 mb-1"${now ? " open" : ""}>
                     <summary class="text-[11px] font-bold text-slate-600 cursor-pointer">${name}　${n}/${ids.length}${n === ids.length ? `　🏅${title}` : ""}</summary>
                     <div class="grid grid-cols-4 gap-1 mt-1">${ids.map(i => `<div class="rounded-lg border border-slate-100 p-1 text-center">${art("mon-" + i, "h-10 mx-auto object-contain" + (got[i] ? "" : " brightness-0 opacity-20"))}<div class="text-[10px] text-slate-500">${got[i] ? MONSTERS[i] : "？？？"}</div></div>`).join("")}</div></details>`;
-            }).join("")}</div>
-            <div><p class="text-[11px] font-bold text-slate-600 mb-1">寶箱累積獎勵</p>
+            }).join("")}</div>`;
+        const rewards = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">寶箱累積獎勵</p>
             <div class="grid grid-cols-3 gap-1">${PRIZES.map(([need, img, t, item]) => `<div class="rounded-lg border p-1 text-center ${d.trophies >= need ? "border-amber-400 bg-amber-50" : "border-slate-100 opacity-40 grayscale"}">${art(img, "h-8 mx-auto object-contain")}<div class="text-[10px] font-bold text-slate-600">${item}</div><div class="text-[10px] text-slate-500">${d.trophies >= need ? "稱號：" + t : need + " 個寶箱"}</div></div>`).join("")}</div></div>`;
         let pick = "";
         if (!d.job) {
@@ -120,10 +120,16 @@
             pick = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">${"一轉試玩（正式版要 Lv.10，選了不能改）"}</p>
                 <div class="space-y-1">${JOBS.map(([k, n, about]) => `<button type="button" data-job="${k}" data-name="${n}" ${can ? "" : "disabled"} class="gameJob w-full flex items-center gap-2 text-left rounded-lg border p-1.5 ${can ? "border-amber-400 bg-amber-50" : "border-slate-100 " + (d.level >= 10 ? "" : "opacity-60 grayscale")}">${art(`job-${k}-${look}`, "h-14 w-14 shrink-0 object-contain")}<span class="min-w-0"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[10px] text-slate-500">${about}</span></span></button>`).join("")}</div></div>`;
         }
-        const hero = `<div class="rounded-xl bg-gradient-to-b from-sky-100 to-lime-100 p-3 text-center">
-            ${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-28 mx-auto object-contain")}
-            ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title[2]}】</p>` : ""}
-            </div>`;
+        const side = (k, icon, label, extra) => `<button type="button" data-panel="${k}" class="gameMenu relative w-full rounded-xl border-2 py-2 bg-white/90 border-white text-slate-700 shadow-sm ${extra || ""}"><span class="block text-xl leading-none">${icon}</span><span class="block text-[11px] font-bold mt-1">${label}</span></button>`;
+        const dot = d.weeks.some(w => w.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
+        const hero = `<div class="rounded-xl bg-gradient-to-b from-sky-100 to-lime-100 p-2">
+            <div class="grid grid-cols-[4.5rem_1fr_4.5rem] gap-2 items-center">
+                <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖", "怪物圖鑑")}</div>
+                <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
+                    ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title[2]}】</p>` : ""}</div>
+                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}</div>
+            </div>
+            <div class="mx-auto w-40 mt-2">${side("reward", "🎁" + dot, "寶箱累積獎勵")}</div></div>`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
         const shopRow = (item, name, about, price, ok, why, picker) => `<div class="rounded-lg border border-slate-200 p-2">
             <div class="flex items-center gap-2"><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span></span>
@@ -174,12 +180,17 @@
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
             ${hero}
+            ${d.level >= 10 && !d.job ? pick : ""}
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into}%"></div></div><p class="text-[10px] text-slate-500 mt-1">再 ${d.xpNeed - d.xpInto} 經驗值升級</p></div>
-            <div class="rounded-lg bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-700">${(() => {
+            <div data-sec="gear" class="space-y-2"><div class="grid grid-cols-4 gap-1">${gear}</div>${d.level >= 10 && !d.job ? "" : pick}</div>
+            <div data-sec="boss" class="space-y-2">${list}${weeks}</div>
+            <div data-sec="shop">${shop}</div>
+            <div data-sec="book" class="space-y-3">${book}</div>
+            <div data-sec="reward" class="space-y-2"><div class="rounded-lg bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-700">${(() => {
                 const now = (MULTS.find(m => d.level >= m[0]) || [1, 1])[1], next = [...MULTS].reverse().find(m => d.level < m[0]);
                 return `🎟️ 寶箱點數加乘 <b>×${now}</b>${next ? `（Lv.${next[0]} 變 ×${next[1]}）` : "（最高）"}<br>上週 KPI 100% 並開寶箱，500 點才會加乘`;
             })()}</div>
-            <div class="grid grid-cols-4 gap-1">${gear}</div>${pick}${list}${weeks}${shop}${book}</div>`;
+                ${rewards}</div></div>`;
         setAvatar(box, d);
         showPanel(box);
         const close = () => { openSid = null; showPanel(box); };
@@ -191,7 +202,21 @@
         box.querySelector(".gameClose").onclick = close;
         const bosses = box.querySelectorAll(".gameBoss");
         bosses.forEach(el => el.onclick = () => attack(el, JSON.parse(el.dataset.hits)));
-        if (openSid === loggedInStudentId && bosses[0]) attack(bosses[0], JSON.parse(bosses[0].dataset.hits));
+        // 點按鈕才在下方顯示該區塊，再點一次收起
+        const show = () => {
+            box.querySelectorAll("[data-sec]").forEach(x => x.classList.toggle("hidden", x.dataset.sec !== panel));
+            box.querySelectorAll(".gameMenu").forEach(x => {
+                const on = x.dataset.panel === panel;
+                x.classList.toggle("border-indigo-500", on); x.classList.toggle("border-white", !on);
+            });
+        };
+        show();
+        box.querySelectorAll(".gameMenu").forEach(x => x.onclick = () => {
+            panel = panel === x.dataset.panel ? "" : x.dataset.panel;
+            show();
+            if (panel === "boss" && bosses[0]) attack(bosses[0], JSON.parse(bosses[0].dataset.hits));
+            if (panel) box.querySelector(`[data-sec="${panel}"]`).scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
         box.querySelectorAll(".gameAttack").forEach(b => b.onclick = async () => {
             const el = b.parentElement.querySelector(".gameBoss");
             if (isTeacherLoggedIn) {   // 老師試玩：照這位學生實際的每一下扣畫面上的血，不寫進資料庫
