@@ -6036,8 +6036,8 @@ window.ExamUI = (function () {
             // 缺考：補考成績直接登在成績欄，照一般成績判定；未達標：原成績不動，補考成績顯示在狀態欄
             const [k, label] = mk && absentT ? status(t.makeup, null, s, t.subject) : mk && t.makeup >= passFor(t.subject, s.pass) ? ["ok", "補考通過"] : status(t.score, t.mark, s, t.subject);
             return `<tr><td class="l">${esc(tname(t))}${t.date ? `<br><small class="ex-d">${shortD(t.date)}</small>` : ""}</td>
-            <td><b class="ex-sc ${scCls(mk && absentT ? t.makeup : t.score, t, s)}">${mk && absentT ? fmt(t.makeup) : t.mark ? esc(t.mark) : fmt(t.score)}</b>${mk && absentT ? `<br><small>（補考）</small>` : ""}</td>
-            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${t.isNew ? `<br><span class="ex-new">新成績</span>` : ""}${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
+            <td><b class="ex-sc ${scCls(mk && absentT ? t.makeup : t.score, t, s)}">${mk && absentT ? fmt(t.makeup) : t.mark ? esc(t.mark) : fmt(t.score)}</b>${mk && absentT ? `<br><small>（補考）</small>` : ""}${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)}</small>` : ""}</td>
+            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${t.isNew ? `<br><span class="ex-new">新成績</span>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
           ${diagHtml(s)}
           <p class="ex-muted">國語、社會、自然 ${s.pass} 分以上達標，數學 ${MATH_PASS} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
