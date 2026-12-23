@@ -9,22 +9,49 @@
         ["thief", "盜賊", "高攻速、高迴避的近戰刺客型角色，主打單體連擊與暴擊爆發。"],
         ["archer", "弓箭手", "遠程物理輸出，射程遠、攻速快。"]];
     const art = (n, cls) => `<img src="assets/game/${n}.png?v=3" alt="" class="${cls}">`;
+    // 0～15 原有圖；16～47 各月新王；48～53 隱藏王
     const MONSTERS = ["小青龍", "獨眼泡泡", "紅帽菇菇", "藍海章魚", "青苔石巨人", "火尾狐", "企鵝王", "魔法幽靈",
-        "紅蟹騎士", "河豚球球", "珊瑚海龜", "圍巾雪人", "小白熊", "雪鴞博士", "紫翼蝙蝠", "南瓜怪"];
-    // 主題：[名稱, 集滿稱號, 怪物編號]。打王順序照這裡排，一個主題約打 4 週
+        "紅蟹騎士", "河豚球球", "珊瑚海龜", "圍巾雪人", "小白熊", "雪鴞博士", "紫翼蝙蝠", "南瓜怪",
+        "舞獅獸", "鞭炮小鬼", "元寶史萊姆", "紅包精靈", "燈籠幽靈", "湯圓糰子", "煙火狐", "燈謎貓頭鷹",
+        "櫻花兔", "蜜蜂騎士", "花園蝸牛", "鬱金香蛙", "棉雲羊", "小雷鳥", "氣球鯨", "彩虹小飛馬",
+        "龍舟小蛇", "粽子武士", "河童船長", "大鬍鯰魚", "熔岩小石人", "火焰蠑螈", "火山龜", "小火鳳",
+        "搗藥玉兔", "月餅魔像", "柚帽貓靈", "彎月精靈", "鐵皮機器人", "齒輪甲蟲", "蒸氣鬥牛犬", "發條鴞",
+        "黃金王龍", "九尾白狐", "星空巨鯨", "水晶獨角獸", "玄金麒麟", "七彩鳳凰"];
+    // 還沒畫好圖的先用表情符號；圖放進 assets/game/mon-N.png 後把編號加進 HAS_ART
+    const EMOJI = "🦁🧨🪙🧧🏮🍡🎆🦉🐰🐝🐌🐸🐑🐦🐳🦄🐉🍙🐢🐟🪨🦎🌋🐤🐇🥮🐱🌙🤖🪲🐶⏰🐲🦊🐋🦄🦌🦚";
+    const emoji = [...new Intl.Segmenter().segment(EMOJI)].map(x => x.segment);
+    const HAS_ART = i => i < 16;
+    const monArt = (i, cls, box) => HAS_ART(i)
+        ? `<img src="assets/game/mon-${i}.png?v=3" alt="" class="mon ${cls}">`
+        : `<span class="mon inline-block leading-none ${box || "text-3xl"} ${cls.replace(/h-\d+|object-contain/g, "")}">${emoji[i - 16]}</span>`;
+    // 一個月一個主題（照 1～12 月排）：[名稱, 集滿稱號, 4 隻王]
     const THEMES = [
+        ["🧧 新年慶典", "新春勇者", [16, 17, 18, 19]],
+        ["🏮 元宵燈會", "燈會達人", [20, 21, 22, 23]],
+        ["🌸 春日花園", "花園守護者", [24, 25, 26, 27]],
         ["🌲 森林冒險", "森林守護者", [2, 4, 5, 0]],
+        ["☁️ 雲端天空", "天空飛行家", [28, 29, 30, 31]],
+        ["🐲 端午水鄉", "龍舟健將", [32, 33, 34, 35]],
         ["🌊 海洋祕境", "海洋探險家", [3, 8, 9, 10]],
-        ["❄️ 冰雪王國", "冰雪勇士", [6, 11, 12, 13]],
-        ["🌙 暗夜城堡", "暗夜獵人", [1, 14, 15, 7]]
+        ["🌋 火山熔岩", "熔岩征服者", [36, 37, 38, 39]],
+        ["🌕 中秋月宮", "月宮旅人", [40, 41, 42, 43]],
+        ["🌙 暗夜城堡", "暗夜獵人", [1, 14, 15, 7]],
+        ["⚙️ 機械工坊", "機械大師", [44, 45, 46, 47]],
+        ["❄️ 冰雪王國", "冰雪勇士", [6, 11, 12, 13]]
     ];
-    const ORDER = THEMES.flatMap(t => t[2]);
+    const HIDDEN = [48, 49, 50, 51, 52, 53];
+    // weekStart＝週一。當月第 1～4 個週一是主題王；第 5 個週一是隱藏王（6 隻隨機，同一週大家看到同一隻）
+    const bossWeek = week => {
+        const d = new Date(week), month = d.getUTCMonth(), n = Math.floor((d.getUTCDate() - 1) / 7);
+        const h = (Math.imul(Math.floor(d.getTime() / 6048e5), 2654435761) >>> 16) % HIDDEN.length;
+        return { month, hidden: n >= 4, boss: n >= 4 ? HIDDEN[h] : THEMES[month][2][n] };
+    };
+    const monsterOf = week => bossWeek(week).boss;
     const PRIZES = [[3, "prize-star", "見習勇者", "星星徽章"], [6, "prize-mask", "怪物獵人", "神祕面具"], [10, "prize-cape", "傳說英雄", "黃金披風"]];
     const chestCoins = n => (n >= 3 ? 200 : 0) + (n >= 6 ? 400 : 0) + (n >= 10 ? 800 : 0);   // 要跟資料庫 private.game_coins 一致
-    const NEED = 20, WEEK_MAX = 10;   // 20 片開一隻；碎片按那週完成率給，全部完成 10 片
+    const NEED = 10, HIDDEN_NEED = 20, WEEK_MAX = 10;   // 10 片開一隻，隱藏王要 20 片
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
     const MULTS = [[15, 1.3], [10, 1.2], [5, 1.1]];   // 要跟 sql/phase_s_balance.sql 的 game_mult 一致
-    const monsterOf = week => ORDER[Math.floor(Date.parse(week) / 6048e5) % ORDER.length];
     let lastKey = "", lastAt = 0, busy = false, openSid = null, panel = "";   // panel＝角色視窗目前展開的區塊；openSid＝目前打開角色視窗的學生
 
     // 角色內容放在彈出視窗，點學生端頭像才打開
@@ -116,33 +143,41 @@
         const jobName = (JOBS.find(j => j[0] === d.job) || [0, "見習生"])[1];
         const look = d.look || "boy", mine = true;
         // 碎片依寶箱先後累加，滿 NEED 片開出當週的王；已經有了就開下一隻
-        const got = {}; let shards = 0, open = 0;
-        const themeOf = i => THEMES.findIndex(t => t[2].includes(i));
-        const seen = new Set();   // 只公開打過王的主題，之後的主題不預告
+        const got = {}, queue = [], seen = new Set();   // queue＝打過但還沒開的隱藏王，先存碎片開它
+        let shards = 0;
         (d.cards || []).forEach(c => {
             shards += shardsOf(c);
-            const boss = monsterOf(c.week);
-            seen.add(themeOf(boss));
-            while (shards >= NEED && open < MONSTERS.length) {
-                const i = [boss, ...THEMES[themeOf(boss)][2], ...[...seen].flatMap(t => THEMES[t][2])].find(x => !got[x]);
-                if (i === undefined) break;   // 已出現的主題都收齊了，碎片先存著
-                got[i] = true; open++; shards -= NEED;
+            const b = bossWeek(c.week);
+            seen.add(b.month);
+            if (b.hidden && !got[b.boss] && !queue.includes(b.boss)) queue.push(b.boss);
+            for (;;) {
+                if (queue.length) {
+                    if (shards < HIDDEN_NEED) break;
+                    shards -= HIDDEN_NEED; got[queue.shift()] = true; continue;
+                }
+                if (shards < NEED) break;
+                const i = [b.boss, ...THEMES[b.month][2], ...[...seen].flatMap(m => THEMES[m][2])].find(x => !got[x] && !HIDDEN.includes(x));
+                if (i === undefined) break;   // 出現過的主題都收齊了，碎片先存著
+                got[i] = true; shards -= NEED;
             }
         });
-        const full = open >= MONSTERS.length;
-        const shardBar = full ? `<p class="text-[11px] text-emerald-600 font-bold mb-1">圖鑑全部收集完成！</p>` : `
-            <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(shards / NEED, 1) * 100}%"></div></div>
-            <p class="text-[10px] text-slate-500 mt-1 mb-1">碎片 ${shards}/${NEED}　碎片看貢獻和完成率</p>`;
+        const open = Object.keys(got).length, cost = queue.length ? HIDDEN_NEED : NEED;
+        const shardBar = `
+            <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(shards / cost, 1) * 100}%"></div></div>
+            <p class="text-[10px] text-slate-500 mt-1 mb-1">${queue.length ? "✨隱藏王" : ""}碎片 ${shards}/${cost}　碎片看貢獻和完成率</p>`;
         const title = PRIZES.filter(p => d.trophies >= p[0]).pop();
+        const cell = i => `<div class="rounded-lg border border-slate-100 p-1 text-center">${monArt(i, "h-10 mx-auto object-contain" + (got[i] ? "" : " brightness-0 opacity-20"))}<div class="text-[10px] text-slate-500">${got[i] ? MONSTERS[i] : "？？？"}</div></div>`;
+        const thisWeek = bossWeek((d.weeks || [])[0]?.weekStart || new Date().toISOString().slice(0, 10));
+        const secret = HIDDEN.filter(i => got[i] || queue.includes(i) || (thisWeek.hidden && thisWeek.boss === i));
         const book = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">怪物圖鑑　已收集 ${open} 隻</p>${shardBar}
-            ${THEMES.map(([name, title, ids], t) => {
-                const n = ids.filter(i => got[i]).length;
-                const now = ids.includes(monsterOf((d.weeks || [])[0]?.weekStart || Date.now()));
-                if (!now && !seen.has(t)) return "";
+            ${THEMES.map(([name, award, ids], m) => {
+                const n = ids.filter(i => got[i]).length, now = m === thisWeek.month;
+                if (!now && !seen.has(m)) return "";
                 return `<details class="rounded-lg border ${n === ids.length ? "border-amber-400 bg-amber-50" : "border-slate-200"} p-1.5 mb-1"${now ? " open" : ""}>
-                    <summary class="text-[11px] font-bold text-slate-600 cursor-pointer">${name}　${n}/${ids.length}${n === ids.length ? `　🏅${title}` : ""}</summary>
-                    <div class="grid grid-cols-4 gap-1 mt-1">${ids.map(i => `<div class="rounded-lg border border-slate-100 p-1 text-center">${art("mon-" + i, "h-10 mx-auto object-contain" + (got[i] ? "" : " brightness-0 opacity-20"))}<div class="text-[10px] text-slate-500">${got[i] ? MONSTERS[i] : "？？？"}</div></div>`).join("")}</div></details>`;
-            }).join("")}</div>`;
+                    <summary class="text-[11px] font-bold text-slate-600 cursor-pointer">${m + 1}月 ${name}　${n}/${ids.length}${n === ids.length ? `　🏅${award}` : ""}</summary>
+                    <div class="grid grid-cols-4 gap-1 mt-1">${ids.map(cell).join("")}</div></details>`;
+            }).join("")}
+            ${secret.length ? `<div class="rounded-lg border border-violet-300 bg-violet-50 p-1.5"><p class="text-[11px] font-bold text-violet-700">✨ 隱藏王</p><div class="grid grid-cols-4 gap-1 mt-1">${secret.map(cell).join("")}</div></div>` : ""}</div>`;
         const rewards = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">寶箱累積獎勵</p>
             <div class="grid grid-cols-3 gap-1">${PRIZES.map(([need, img, t, item]) => `<div class="rounded-lg border p-1 text-center ${d.trophies >= need ? "border-amber-400 bg-amber-50" : "border-slate-100 opacity-40 grayscale"}">${art(img, "h-8 mx-auto object-contain")}<div class="text-[10px] font-bold text-slate-600">${item}</div><div class="text-[10px] font-bold text-amber-600">+${chestCoins(need) - chestCoins(need - 1)} P</div><div class="text-[10px] text-slate-500">${d.trophies >= need ? "稱號：" + t : need + " 個寶箱"}</div></div>`).join("")}</div></div>`;
         let pick = "";
@@ -191,8 +226,8 @@
             else if (left) foot = `<span class="text-slate-500">沒打倒也有寶箱，下週一、二領</span>`;
             else foot = `<span class="text-slate-500">王倒下了！</span>`;
             return `<div class="border border-slate-200 rounded-xl p-3 space-y-2">
-                <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}全班打王：${MONSTERS[boss]}</span><span class="gameHp">${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
-                <div class="gameBoss relative h-24 flex items-end justify-center cursor-pointer" data-hits='${JSON.stringify(w.hits || [])}'>${art("mon-" + boss, "h-16 object-contain" + (left ? "" : " grayscale opacity-50"))}</div>
+                <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}${bossWeek(w.weekStart).hidden ? "✨隱藏王" : "全班打王"}：${MONSTERS[boss]}</span><span class="gameHp">${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
+                <div class="gameBoss relative h-24 flex items-end justify-center cursor-pointer" data-hits='${JSON.stringify(w.hits || [])}'>${monArt(boss, "h-16 object-contain" + (left ? "" : " grayscale opacity-50"), "text-6xl")}</div>
                 <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="gameBar h-full bg-rose-500 transition-all duration-300" style="width:${left / w.hp * 100}%"></div></div>
                 ${w.attackOpen || (isTeacherLoggedIn && !i) ? (left && (w.swings || isTeacherLoggedIn)
                     ? `<button type="button" data-week="${w.weekStart}" class="gameAttack w-full bg-rose-500 text-white font-black text-base py-3 rounded-xl active:scale-95">⚔️ 攻擊！（剩 ${w.swings ?? 0} 次${isTeacherLoggedIn ? "・試玩" : ""}）</button>`
@@ -271,7 +306,7 @@
                 card.querySelector(".gameHp").textContent = now ? `HP ${now} / ${max}` : "已打倒";
                 card.querySelector(".gameBar").style.width = `${now / max * 100}%`;
                 b.textContent = `⚔️ 攻擊！（剩 ${t.list[week].length - t.used[week]} 次・試玩）`;
-                if (!now) { el.querySelector("img").classList.add("grayscale", "opacity-50"); b.remove(); }
+                if (!now) { el.querySelector(".mon").classList.add("grayscale", "opacity-50"); b.remove(); }
                 return;
             }
             b.disabled = true;
@@ -328,7 +363,7 @@
 
     // 普攻動畫：傷害數字往上飄，王被打到會晃（hits 是新到舊，播放時從舊的開始）
     function attack(el, hits) {
-        const img = el.querySelector("img");
+        const img = el.querySelector(".mon");
         if (!img || !el.animate) return;
         [...hits].reverse().forEach((h, i) => setTimeout(() => {
             if (!el.isConnected) return;
@@ -342,11 +377,52 @@
     }
 
     /* 老師端：冒險商城點數充值（收實體點數後記帳） */
+    async function loadBosses() {
+        const el = document.getElementById("huntBoss");
+        if (!el) return;
+        const { data, error } = await sb.rpc("game_boss_overview");
+        if (error) return el.innerHTML = `<p class="text-xs text-rose-600">讀取失敗：${escHtml_(error.message)}</p>`;
+        el.innerHTML = data.map((w, i) => {
+            const b = bossWeek(w.weekStart);
+            return `<div class="bg-white rounded-xl border border-slate-200 p-3 space-y-1">
+                <p class="text-xs font-bold text-slate-700">${i ? "上週" : "本週"}（${w.weekStart.slice(5)} 起）${b.hidden ? "✨隱藏王" : "週王"}：${MONSTERS[b.boss]}</p>
+                <div class="h-20 flex items-end justify-center">${monArt(b.boss, "h-16 object-contain" + (w.hpMax && !w.hpNow ? " grayscale opacity-50" : ""), "text-6xl")}</div>
+                ${w.hpMax ? `<div class="h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${w.hpNow / w.hpMax * 100}%"></div></div>
+                <p class="text-xs font-bold text-slate-700">${w.hpNow ? `HP ${w.hpNow} / ${w.hpMax}（剩 ${Math.ceil(100 * w.hpNow / w.hpMax)}%）` : "已打倒"}</p>
+                <p class="text-[11px] text-slate-500">出手 ${w.attackers} 人／本週有派發 ${w.people} 人</p>` : `<p class="text-xs text-slate-500">這週還沒派發項目，王還沒出現</p>`}</div>`;
+        }).join("");
+    }
+
     window.renderShopTab_ = function () {
         const tab = document.getElementById("teacherShopTab");
         if (!tab || !isTeacherLoggedIn) return;
+        if (!document.getElementById("huntNav")) {
+            const nav = document.createElement("div");
+            nav.id = "huntNav";
+            nav.className = "flex gap-1 mb-2";
+            nav.innerHTML = [["boss", "👹 週王血量"], ["book", "📖 怪物圖鑑"], ["shop", "🛒 商城"]].map(([k, n]) => `<button type="button" data-hunt="${k}" class="flex-1 rounded-lg py-2 text-xs font-bold">${n}</button>`).join("");
+            const bossBox = document.createElement("div"), bookBox = document.createElement("div");
+            bossBox.id = "huntBoss"; bookBox.id = "huntBook";
+            bossBox.className = bookBox.className = "space-y-2";
+            // 老師看全部：12 個月＋隱藏王全開
+            const all = i => `<div class="rounded-lg border border-slate-100 bg-white p-1 text-center">${monArt(i, "h-10 mx-auto object-contain")}<div class="text-[10px] text-slate-500">${MONSTERS[i]}</div></div>`;
+            const month = new Date().getMonth();
+            bookBox.innerHTML = THEMES.map(([name, award, ids], m) => `<div class="rounded-xl border p-2 ${m === month ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"}"><p class="text-xs font-bold text-slate-700 mb-1">${m + 1}月 ${name}${m === month ? "（本月）" : ""}<span class="font-normal text-slate-400">　稱號：${award}</span></p><div class="grid grid-cols-4 gap-1">${ids.map(all).join("")}</div></div>`).join("")
+                + `<div class="rounded-xl border border-violet-300 bg-violet-50 p-2"><p class="text-xs font-bold text-violet-700 mb-1">✨ 隱藏王（當月第 5 週隨機出現，20 片）</p><div class="grid grid-cols-3 gap-1">${HIDDEN.map(all).join("")}</div></div>`;
+            tab.append(nav, bossBox, bookBox);
+            const show = k => {
+                tab.dataset.hunt = k;
+                bossBox.classList.toggle("hidden", k !== "boss");
+                bookBox.classList.toggle("hidden", k !== "book");
+                document.getElementById("topupCard")?.classList.toggle("hidden", k !== "shop");
+                nav.querySelectorAll("button").forEach(b => b.className = "flex-1 rounded-lg py-2 text-xs font-bold " + (b.dataset.hunt === k ? "bg-rose-500 text-white" : "bg-white border border-slate-200 text-slate-600"));
+            };
+            nav.querySelectorAll("button").forEach(b => b.onclick = () => { show(b.dataset.hunt); if (b.dataset.hunt === "boss") loadBosses(); });
+            tab.showHunt = show;
+        }
+        loadBosses();
         const old = document.getElementById("topupCard");
-        if (old) return old.reload();
+        if (old) { old.reload(); return tab.showHunt(tab.dataset.hunt || "boss"); }
         const box = document.createElement("div");
         box.id = "topupCard";
         box.className = "bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm";
@@ -362,6 +438,7 @@
             <div class="mt-3 border-t border-slate-200 pt-2 text-[11px] text-slate-600"><p class="font-bold mb-1">🛒 商品（學生在角色視窗購買）</p>
                 <p>角色變換卡　2000 點　男女角互換，限 Lv.10 以前</p><p>轉職變更卡　5000 點　更換一轉職業</p></div>`;
         tab.appendChild(box);
+        tab.showHunt(tab.dataset.hunt || "boss");
         const who = box.querySelector(".tuWho"), amt = box.querySelector(".tuAmt"), go = box.querySelector(".tuGo");
         const fill = d => {
             const keep = who.value;
