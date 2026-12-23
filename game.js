@@ -94,7 +94,14 @@
         const sid = loggedInStudentId;
         const t = trials[sid] || (trials[sid] = { look: null, job: null, cards: [], wallet: { balance: 10000, look: 0, job: 0 } });
         const d = Object.assign({}, real, { wallet: isTeacherLoggedIn ? t.wallet : real.wallet, look: t.look || real.look, job: t.job || real.job, cards: (real.cards || []).concat(t.cards), trophies: real.trophies + t.cards.length });
-        const into = Math.round(d.xpInto / d.xpNeed * 100), locked = d.overdue.length > 0;
+        const need = l => 100 * (l - 1) + 25 * (l - 1) * (l - 2);
+        if (isTeacherLoggedIn && (t.boost || (t.job && !real.job && real.level >= 10))) {   // 試玩：模擬 Lv.10 與轉職後用溢出經驗升級
+            const xp = t.boost ? Math.max(real.xp || 0, 3400) : real.xp;
+            const up = Math.floor((Math.sqrt(5625 + 100 * xp) - 75) / 50) + 1;
+            d.level = d.job ? up : Math.min(up, 10);
+            d.xpInto = xp - need(d.level); d.xpNeed = need(d.level + 1) - need(d.level);
+        }
+        const into = () => Math.min(Math.round(d.xpInto / d.xpNeed * 100), 100), locked = d.overdue.length > 0;
         const gear = GEAR.map(([lv, key, name]) =>
             `<div class="text-center rounded-lg border border-slate-100 bg-amber-50/40 p-1 ${d.level >= lv ? "" : "opacity-30 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] text-slate-500">${d.level >= lv ? name : "Lv." + lv}</div></div>`).join("");
         if (!JOBS.some(j => j[0] === d.job)) d.job = null;
@@ -133,7 +140,7 @@
         let pick = "";
         if (!d.job) {
             const can = true;
-            pick = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">${"一轉試玩（正式版要 Lv.10，選了不能改）"}</p>
+            pick = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">一轉：選一個職業（選了不能改）</p>
                 <div class="space-y-1">${JOBS.map(([k, n, about]) => `<button type="button" data-job="${k}" data-name="${n}" ${can ? "" : "disabled"} class="gameJob w-full flex items-center gap-2 text-left rounded-lg border p-1.5 ${can ? "border-amber-400 bg-amber-50" : "border-slate-100 " + (d.level >= 10 ? "" : "opacity-60 grayscale")}">${art(`job-${k}-${look}`, "h-14 w-14 shrink-0 object-contain")}<span class="min-w-0"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[10px] text-slate-500">${about}</span></span></button>`).join("")}</div></div>`;
         }
         const side = (k, icon, label, extra) => `<button type="button" data-panel="${k}" class="gameMenu relative w-full rounded-xl border-2 py-2 bg-white/90 border-white text-slate-700 shadow-sm ${extra || ""}"><span class="block text-xl leading-none">${icon}</span><span class="block text-[11px] font-bold mt-1">${label}</span></button>`;
@@ -143,7 +150,7 @@
                 <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖", "怪物圖鑑")}</div>
                 <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title[2]}】</p>` : ""}</div>
-                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}</div>
+                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div>
             <div class="mx-auto w-40 mt-2">${side("reward", "🎁" + dot, "寶箱累積獎勵")}</div></div>`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
@@ -194,11 +201,12 @@
             <div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
                 <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
+                <button type="button" class="trialBoost bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">✨ 試升 Lv.10</button>
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
             ${hero}
-            ${d.level >= 10 && !d.job ? pick : ""}
-            <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into}%"></div></div><p class="text-[10px] text-slate-500 mt-1">再 ${d.xpNeed - d.xpInto} 經驗值升級</p></div>
-            <div data-sec="gear" class="space-y-2"><div class="grid grid-cols-4 gap-1">${gear}</div>${d.level >= 10 && !d.job ? "" : pick}</div>
+            <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into()}%"></div></div><p class="text-[10px] text-slate-500 mt-1">經驗值 ${d.xpInto} / ${d.xpNeed}${d.level >= 10 && !d.job ? `　<b class="text-rose-600">未轉職不升級，經驗只拿一半</b>` : ""}</p></div>
+            <div data-sec="gear" class="space-y-2"><div class="grid grid-cols-4 gap-1">${gear}</div></div>
+            ${d.level >= 10 && !d.job ? `<div data-sec="job">${pick}</div>` : ""}
             <div data-sec="boss" class="space-y-2">${list}${weeks}</div>
             <div data-sec="shop">${shop}</div>
             <div data-sec="book" class="space-y-3">${book}</div>
@@ -264,8 +272,9 @@
         });
         box.onclick = ev => { if (ev.target === box) close(); };
         const setHero = (look, job) => {
+            if (!isTeacherLoggedIn) return sb.rpc("game_set_hero", { p_class: cls, p_look: look || real.look, p_job: job }).then(({ data, error }) => error ? alert(error.message) : draw(box, cls, data));
             if (look) t.look = look;
-            if (job) t.job = job;
+            if (job) { t.job = job; panel = ""; }
             draw(box, cls, real);
         };
         box.querySelectorAll(".gameLook").forEach(b => b.onclick = () => {
@@ -297,6 +306,8 @@
             draw(box, cls, real);
         };
         box.querySelectorAll(".gameClaim, .trialClaim").forEach(b => b.onclick = tryClaim);
+        const boost = box.querySelector(".trialBoost");
+        if (boost) boost.onclick = () => { t.boost = true; draw(box, cls, real); };
         const reset = box.querySelector(".trialReset");
         if (reset) reset.onclick = () => { delete trials[sid]; draw(box, cls, real); };
     }
