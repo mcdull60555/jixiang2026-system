@@ -7697,10 +7697,12 @@ function styleUserInfo_() {
         const k = cls.join(",") + "|" + loggedInStudentId;
         if (chs.length && key === k) return;
         leave(); key = k;
+        try { const { data } = await sb.auth.getSession(); if (data && data.session) await sb.realtime.setAuth(data.session.access_token); } catch (_) {}
         chs = cls.map(cid => {
             const ch = sb.channel("jx-online:" + cid, { config: { private: true, presence: { key: String(loggedInStudentId) } } });
             ch.subscribe(async st => {
                 if (st === "SUBSCRIBED") { try { await gasPost_("ping", {}); } catch (_) {} try { await ch.track({ at: Date.now() }); } catch (_) {} }
+                else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT") { setTimeout(leave, 0); }   // 失敗就退出，3 秒後自動重新加入
             });
             return ch;
         });
@@ -7794,16 +7796,21 @@ function styleUserInfo_() {
         }
         render();
     }
-    function watchP() {
+    async function authRt() { try { const { data } = await sb.auth.getSession(); if (data && data.session) await sb.realtime.setAuth(data.session.access_token); } catch (_) {} }
+    let joining = false;
+    async function watchP() {
         const isT = typeof currentRole !== "undefined" && currentRole === "teacher" && typeof isTeacherLoggedIn !== "undefined" && isTeacherLoggedIn;
         const cid = isT && window.appData && window.appData.me ? window.appData.me.classId : "";
         if (!cid) { if (pch) leaveP(); return; }
-        if (pch && pKey === cid) return;
+        if ((pch && pKey === cid) || joining) return;
+        joining = true;
         leaveP(); pKey = cid;
+        await authRt();   // 私有頻道要用登入後的憑證，先設定好再加入
+        joining = false;
         try {
             pch = sb.channel("jx-online:" + cid, { config: { private: true, presence: { key: "teacher-" + Math.random().toString(36).slice(2) } } });
             pch.on("presence", { event: "sync" }, syncP)
-               .subscribe((st, err) => { pStatus = st + (err && err.message ? "：" + err.message : ""); if (st === "SUBSCRIBED") { pReady = true; syncP(); poll(); } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") { pReady = false; console.warn("在線頻道", pStatus); render(); } });
+               .subscribe((st, err) => { pStatus = st + (err && err.message ? "：" + err.message : ""); if (st === "SUBSCRIBED") { pReady = true; syncP(); poll(); } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") { pReady = false; console.warn("在線頻道", pStatus); leaveP(); render(); } });
         } catch (_) { pReady = false; }
     }
 
