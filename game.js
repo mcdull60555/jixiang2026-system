@@ -99,7 +99,7 @@
         const full = open >= MONSTERS.length;
         const shardBar = full ? `<p class="text-[11px] text-emerald-600 font-bold mb-1">圖鑑全部收集完成！</p>` : `
             <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(shards / NEED, 1) * 100}%"></div></div>
-            <p class="text-[10px] text-slate-500 mt-1 mb-1">碎片 ${shards}/${NEED}　打倒王按自己完成率給，沒打倒按貢獻給</p>`;
+            <p class="text-[10px] text-slate-500 mt-1 mb-1">碎片 ${shards}/${NEED}　碎片看貢獻和完成率</p>`;
         const title = PRIZES.filter(p => d.trophies >= p[0]).pop();
         const book = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">怪物圖鑑　已收集 ${open} 隻</p>${shardBar}
             ${THEMES.map(([name, title, ids], t) => {
