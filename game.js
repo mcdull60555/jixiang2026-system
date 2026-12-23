@@ -275,7 +275,12 @@
         const who = box.querySelector(".tuWho"), amt = box.querySelector(".tuAmt"), go = box.querySelector(".tuGo");
         const fill = d => {
             const keep = who.value;
-            who.innerHTML = `<option value="">選擇學生</option>` + d.list.map(r => `<option value="${escHtml_(r.id)}" data-name="${escHtml_(r.name)}">${escHtml_(r.name)}（${r.balance} 點）</option>`).join("");
+            // 順序和顯示名稱比照「進度審核」的學生下拉選單
+            const byId = new Map(d.list.map(r => [r.id, r]));
+            const known = sortStudentsByGradeSchool_(window.appData.students).filter(x => byId.has(x.id));
+            const seen = new Set(known.map(x => x.id));
+            const rows = known.map(x => [byId.get(x.id), studentOptionLabel_(x)]).concat(d.list.filter(r => !seen.has(r.id)).map(r => [r, r.name]));
+            who.innerHTML = `<option value="">選擇學生</option>` + rows.map(([r, label]) => `<option value="${escHtml_(r.id)}" data-name="${escHtml_(r.name)}">${escHtml_(label)}（${r.balance} 點）</option>`).join("");
             who.value = keep;
             box.querySelector(".tuLog").innerHTML = d.log.map(l => `<p class="border-t border-slate-100 py-0.5">${escHtml_(l.at)}　${escHtml_(l.name)}　${l.amount > 0 ? "+" : ""}${l.amount}　${escHtml_(l.reason)}</p>`).join("");
         };
