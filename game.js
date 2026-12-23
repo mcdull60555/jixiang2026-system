@@ -148,7 +148,7 @@
         let pick = "";
         if (!d.job) {
             const can = true;
-            pick = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">一轉：選一個職業（選了不能改）</p>
+            pick = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">一轉：選一個職業（選了不能改）｜轉職後攻擊 +10%</p>
                 <div class="space-y-1">${JOBS.map(([k, n, about]) => `<button type="button" data-job="${k}" data-name="${n}" ${can ? "" : "disabled"} class="gameJob w-full flex items-center gap-2 text-left rounded-lg border p-1.5 ${can ? "border-amber-400 bg-amber-50" : "border-slate-100 " + (d.level >= 10 ? "" : "opacity-60 grayscale")}">${art(`job-${k}-${look}`, "h-14 w-14 shrink-0 object-contain")}<span class="min-w-0"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[10px] text-slate-500">${about}</span></span></button>`).join("")}</div></div>`;
         }
         const side = (k, icon, label, extra) => `<button type="button" data-panel="${k}" class="gameMenu relative w-full rounded-xl border-2 py-2 bg-white/90 border-white text-slate-700 shadow-sm ${extra || ""}"><span class="block text-xl leading-none">${icon}</span><span class="block text-[11px] font-bold mt-1">${label}</span></button>`;
@@ -264,7 +264,7 @@
                 const hit = t.list[week][t.used[week] || 0];
                 if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生本週還沒有攻擊次數");
                 t.used[week] = (t.used[week] || 0) + 1;
-                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100));   // 試玩買的裝備也算進傷害
+                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1));   // 試玩買的裝備、轉職加成也算進傷害
                 t.dmg[week] = (t.dmg[week] || 0) + n;
                 const max = raw.hpMax, now = Math.max(raw.hpNow - t.dmg[week], 0), card = el.parentElement;
                 attack(el, [Object.assign({}, hit, { n })]);
