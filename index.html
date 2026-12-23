@@ -3161,14 +3161,14 @@ function ensureQuickStudentBar_() {
         <div class="flex items-center gap-1 flex-1 min-w-0">
             ${lbl("項目")}
             ${arrow("stepFilterItem_", -1, "上一個項目")}
-            <select id="quickFilterItem" title="項目名稱/範圍" onchange="setFilterItem_(this.value, true)" class="${selCls}"></select>
+            <select id="quickFilterItem" title="項目名稱/範圍" onchange="setFilterItem_(this.value, 'filters')" class="${selCls}"></select>
             ${arrow("stepFilterItem_", 1, "下一個項目")}
         </div>
         <div class="shrink-0 self-stretch w-px bg-indigo-200 mx-0.5"></div>
         <div class="flex items-center gap-1 flex-1 min-w-0">
             ${lbl("學生")}
             ${arrow("stepFilterStudent_", -1, "上一位學生")}
-            <select id="quickFilterStudent" title="學生" onchange="setFilterStudent_(this.value, true)" class="${selCls}"></select>
+            <select id="quickFilterStudent" title="學生" onchange="setFilterStudent_(this.value, 'filters')" class="${selCls}"></select>
             ${arrow("stepFilterStudent_", 1, "下一位學生")}
         </div>`;
     document.body.appendChild(bar);
@@ -3185,8 +3185,8 @@ function syncQuickStudentSelect_() {
     });
 }
 
-function scrollToTaskTable_() {
-    const tbl = document.getElementById("teacherTaskTable");
+function scrollToTaskTable_(toFilters) {
+    const tbl = document.getElementById(toFilters ? "taskFilterBar" : "teacherTaskTable");
     if (!tbl) return;
     const hdr = document.querySelector("header");
     const nav = document.getElementById("teacherNavBar");
@@ -3203,7 +3203,7 @@ function setFilterSelect_(id, val, jumpToTable) {
     if (src.value !== val) src.value = "all";
     syncQuickStudentSelect_();
     renderTeacherTasksTable();
-    if (jumpToTable) scrollToTaskTable_();   // 換完直接看到清單開頭
+    if (jumpToTable) scrollToTaskTable_(jumpToTable === "filters");   // 下拉選單：回到上方篩選列；左右箭頭：停在清單開頭
 }
 function stepFilterSelect_(id, dir) {
     const src = document.getElementById(id);
