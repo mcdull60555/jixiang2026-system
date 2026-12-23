@@ -7683,23 +7683,25 @@ function styleUserInfo_() {
     <script>
 /* ==================== 學生端：上線／下線即時通知老師（Supabase Presence） ==================== */
 (function () {
-    let ch = null, key = "";
-    function leave() { if (ch) { try { sb.removeChannel(ch); } catch (_) {} } ch = null; key = ""; }
+    let chs = [], key = "";
+    function leave() { chs.forEach(c => { try { sb.removeChannel(c); } catch (_) {} }); chs = []; key = ""; }
     async function watch() {
         const isStu = typeof currentRole !== "undefined" && currentRole === "student" && typeof loggedInStudentId !== "undefined" && loggedInStudentId
             && !(typeof isTeacherLoggedIn !== "undefined" && isTeacherLoggedIn) && !document.hidden;
-        if (!isStu) { if (ch) leave(); return; }
-        let pf; try { pf = await sbProfile_(); } catch (_) { return; }
-        if (!pf || pf.role !== "student" || !pf.class_id || !pf.student_id) { if (ch) leave(); return; }
-        const k = pf.class_id + "|" + pf.student_id;
-        if (ch && key === k) return;
+        if (!isStu) { if (chs.length) leave(); return; }
+        // 學生的班級在 classStudents（一位學生可以在好幾個班），每個班各加入一個頻道
+        const cls = [...new Set(((window.appData && window.appData.classStudents) || []).filter(x => x.studentId === loggedInStudentId).map(x => x.classId))].filter(Boolean).sort();
+        if (!cls.length) { if (chs.length) leave(); return; }
+        const k = cls.join(",") + "|" + loggedInStudentId;
+        if (chs.length && key === k) return;
         leave(); key = k;
-        try {
-            ch = sb.channel("jx-online:" + pf.class_id, { config: { presence: { key: String(pf.student_id) } } });
+        chs = cls.map(cid => {
+            const ch = sb.channel("jx-online:" + cid, { config: { presence: { key: String(loggedInStudentId) } } });
             ch.subscribe(async st => {
                 if (st === "SUBSCRIBED") { try { await gasPost_("ping", {}); } catch (_) {} try { await ch.track({ at: Date.now() }); } catch (_) {} }
             });
-        } catch (_) { ch = null; key = ""; }
+            return ch;
+        });
     }
     document.addEventListener("DOMContentLoaded", () => { setInterval(watch, 3000); watch(); });
     document.addEventListener("visibilitychange", watch);
