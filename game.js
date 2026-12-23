@@ -131,13 +131,17 @@
             else if (w.canClaim && !w.win) foot = `<button type="button" data-week="${w.weekStart}" class="gameClaim bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">🎁 領取寶箱</button>`;
             else if (w.canClaim) foot = `<button type="button" data-week="${w.weekStart}" class="gameClaim bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">🎁 領取寶箱</button>`;
             else if (locked) foot = `<span class="text-rose-600 font-bold">🔒 寶箱鎖住了：先把拖欠的項目補完</span>`;
-            else if (!w.mine) foot = `<span class="text-slate-500">至少完成 1 項，才能分寶箱</span>`;
+            else if (!w.mine) foot = `<span class="text-slate-500">至少攻擊 1 次，才能分寶箱</span>`;
             else if (left) foot = `<span class="text-slate-500">沒打倒也有寶箱，下週一、二領</span>`;
-            else foot = `<span class="text-slate-500">王倒下了！週五開放領寶箱</span>`;
+            else foot = `<span class="text-slate-500">王倒下了！</span>`;
             return `<div class="border border-slate-200 rounded-xl p-3 space-y-2">
                 <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}全班打王：${MONSTERS[boss]}</span><span>${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
                 <div class="gameBoss relative h-24 flex items-end justify-center cursor-pointer" data-hits='${JSON.stringify(w.hits || [])}'>${art("mon-" + boss, "h-16 object-contain" + (left ? "" : " grayscale opacity-50"))}</div>
                 <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${left / w.hp * 100}%"></div></div>
+                ${w.attackOpen || (isTeacherLoggedIn && !i) ? (left && (w.swings || isTeacherLoggedIn)
+                    ? `<button type="button" data-week="${w.weekStart}" class="gameAttack w-full bg-rose-500 text-white font-black text-base py-3 rounded-xl active:scale-95">⚔️ 攻擊！（剩 ${w.swings ?? 0} 次${isTeacherLoggedIn ? "・試玩" : ""}）</button>`
+                    : left ? `<p class="text-center text-xs text-slate-500">攻擊次數用完了</p>` : "")
+                : !i && left ? `<p class="text-center text-xs text-slate-500">週六、日開放攻擊｜已累積 ${w.swings ?? 0} 次</p>` : ""}
                 <div class="flex justify-between items-center gap-2 text-xs"><span class="text-slate-500">你的貢獻 ${w.share}%</span>${foot}</div></div>`;
         }).join("");
         const list = locked ? `<div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700"><p class="font-bold">拖欠中 ${d.overdue.length} 項</p>${d.overdue.slice(0, 5).map(t =>
@@ -149,7 +153,6 @@
             <div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
                 <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
-                <button type="button" class="trialHit bg-rose-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">⚔️ 試攻擊</button>
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
             ${hero}
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into}%"></div></div><p class="text-[10px] text-slate-500 mt-1">再 ${d.xpNeed - d.xpInto} 經驗值升級</p></div>
@@ -170,13 +173,18 @@
         const bosses = box.querySelectorAll(".gameBoss");
         bosses.forEach(el => el.onclick = () => attack(el, JSON.parse(el.dataset.hits)));
         if (openSid === loggedInStudentId && bosses[0]) attack(bosses[0], JSON.parse(bosses[0].dataset.hits));
-        const tryHit = box.querySelector(".trialHit");
-        if (tryHit) tryHit.onclick = () => {
-            const el = box.querySelector(".gameBoss");
-            if (!el) return alert("這週還沒有王");
-            el.scrollIntoView({ block: "center" });
-            attack(el, Array.from({ length: 6 }, (_, i) => i === 2 ? { kind: "crit", n: 94 } : i === 4 ? { kind: "miss", n: 0 } : { kind: "hit", n: 45 + Math.floor(Math.random() * 16) }));
-        };
+        box.querySelectorAll(".gameAttack").forEach(b => b.onclick = async () => {
+            const el = b.parentElement.querySelector(".gameBoss");
+            if (isTeacherLoggedIn) {   // 老師試玩：只跑動畫，不寫進資料庫
+                const r = Math.random();
+                attack(el, [r < 0.1 ? { kind: "miss", n: 0 } : r < 0.3 ? { kind: "crit", n: 94 } : { kind: "hit", n: 45 + Math.floor(Math.random() * 16) }]);
+                return;
+            }
+            b.disabled = true;
+            const { data, error } = await sb.rpc("game_attack", { p_class: cls, p_week: b.dataset.week });
+            if (error) { alert(error.message); b.disabled = false; return; }
+            draw(box, cls, data);
+        });
         box.onclick = ev => { if (ev.target === box) close(); };
         const setHero = (look, job) => {
             if (look) t.look = look;
