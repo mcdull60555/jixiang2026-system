@@ -47,6 +47,8 @@
     }
     // 登出或換人時把視窗收掉
     setInterval(() => {
+        const top = document.getElementById("topupCard");
+        if (top && !isTeacherLoggedIn) top.remove();
         const box = document.getElementById("gameCard");
         if (box && openSid && openSid !== loggedInStudentId) { openSid = null; showPanel(box); }
     }, 1000);
@@ -250,12 +252,15 @@
     }
 
     /* 老師端：冒險商城點數充值（收實體點數後記帳） */
-    function renderTopup_(after) {
-        if (document.getElementById("topupCard")) return;
+    window.renderShopTab_ = function () {
+        const tab = document.getElementById("teacherShopTab");
+        if (!tab || !isTeacherLoggedIn) return;
+        const old = document.getElementById("topupCard");
+        if (old) return old.reload();
         const box = document.createElement("div");
         box.id = "topupCard";
-        box.className = "bg-white rounded-xl border border-slate-200 p-3 mb-3 shadow-sm";
-        box.innerHTML = `<details><summary class="cursor-pointer font-bold text-slate-800 text-sm">💰 點數充值 <span class="font-normal text-xs text-slate-500">冒險商城</span></summary>
+        box.className = "bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm";
+        box.innerHTML = `<h3 class="font-bold text-slate-800 text-sm">💰 點數充值</h3>
             <div class="mt-2 space-y-2">
                 <div class="flex flex-wrap gap-2 items-center">
                     <select class="tuWho flex-1 min-w-[9rem] border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold"></select>
@@ -263,8 +268,10 @@
                     <button type="button" class="tuGo bg-indigo-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">充值</button>
                 </div>
                 <p class="text-[10px] text-slate-400">打錯了可以輸入負數扣回</p><div class="tuLog text-[11px] text-slate-500"></div>
-            </div></details>`;
-        after.after(box);
+            </div>
+            <div class="mt-3 border-t border-slate-200 pt-2 text-[11px] text-slate-600"><p class="font-bold mb-1">🛒 商品（學生在角色視窗購買）</p>
+                <p>角色變換卡　2000 點　男女角互換，限 Lv.10 以前</p><p>轉職變更卡　5000 點　更換一轉職業</p></div>`;
+        tab.appendChild(box);
         const who = box.querySelector(".tuWho"), amt = box.querySelector(".tuAmt"), go = box.querySelector(".tuGo");
         const fill = d => {
             const keep = who.value;
@@ -276,7 +283,8 @@
             const { data, error } = await sb.rpc("game_wallet_list");
             if (error) console.warn("game_wallet_list", error.message); else fill(data);
         };
-        box.querySelector("details").addEventListener("toggle", ev => { if (ev.target.open) load(); });
+        box.reload = load;
+        load();
         go.onclick = async () => {
             const n = Number(amt.value);
             if (!who.value || !Number.isInteger(n) || !n) return alert("請選學生並輸入點數");
@@ -287,14 +295,13 @@
             if (error) return alert("儲存失敗：" + error.message);
             amt.value = ""; fill(data);
         };
-    }
+    };
 
     /* 老師端：上週 KPI 發點名單 */
     let pBusy = false, pAt = 0;
     window.renderPointsCard_ = async function () {
         const box = document.getElementById("pointsCard");
         if (!box || !isTeacherLoggedIn) return;
-        renderTopup_(box);
         if (pBusy || Date.now() - pAt < 3000) return;
         pBusy = true;
         const { data, error } = await sb.rpc("game_points_list");

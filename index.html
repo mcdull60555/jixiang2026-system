@@ -357,31 +357,40 @@
 
             <!-- 控制頁籤與操作按鈕 -->
             <div id="teacherNavBar" class="sticky top-14 sm:static z-20 bg-white rounded-xl border border-slate-200 p-2 sm:p-4 shadow-sm flex flex-col lg:flex-row justify-between items-center gap-2 sm:gap-3">
-                <div class="grid grid-cols-7 sm:flex sm:flex-wrap gap-1 sm:gap-2 bg-slate-100 p-1 rounded-lg w-full lg:w-auto text-xs sm:text-sm">
+                <div class="w-full lg:w-auto space-y-1">
+                <div class="grid grid-cols-4 sm:flex gap-1 sm:gap-2 bg-slate-100 p-1 rounded-lg text-sm">
+                    <button type="button" data-group="work" onclick="switchTeacherGroup_('work')" class="sm:px-6 py-2 font-bold rounded-md whitespace-nowrap bg-indigo-600 text-white"><i class="fa-solid fa-tasks mr-1"></i>作業</button>
+                    <button type="button" data-group="students" onclick="switchTeacherGroup_('students')" class="sm:px-6 py-2 font-bold rounded-md whitespace-nowrap text-slate-600"><i class="fa-solid fa-user-gear mr-1"></i>學生</button>
+                    <button type="button" data-group="score" onclick="switchTeacherGroup_('score')" class="sm:px-6 py-2 font-bold rounded-md whitespace-nowrap text-slate-600"><i class="fa-solid fa-chart-column mr-1"></i>成績<span id="examGroupBadge" class="hidden ml-1 bg-rose-500 text-white text-[10px] font-bold rounded-full px-1.5 align-middle">0</span></button>
+                    <button type="button" data-group="shop" onclick="switchTeacherGroup_('shop')" class="sm:px-6 py-2 font-bold rounded-md whitespace-nowrap text-slate-600"><i class="fa-solid fa-store mr-1"></i>商城</button>
+                </div>
+                <div id="teacherSubTabs" class="flex gap-1 sm:gap-2 bg-slate-100 p-1 rounded-lg text-xs sm:text-sm">
                     <button id="tabTasksBtn" onclick="switchTeacherTab('tasks')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap bg-white text-indigo-600 shadow-sm">
                         <i class="fa-solid fa-tasks block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">審核</span><span class="hidden sm:inline">進度審核</span>
                     </button>
                     <button id="tabDispatchBtn" onclick="switchTeacherTab('dispatch')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-folder-tree block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">派發</span><span class="hidden sm:inline">派發項目管理</span>
                     </button>
-                    <button id="tabStudentsBtn" onclick="switchTeacherTab('students')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    <button id="tabStudentsBtn" onclick="switchTeacherTab('students')" class="hidden flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-user-gear block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">學生</span><span class="hidden sm:inline">學生管理</span>
                     </button>
-                    <button id="tabContactbookBtn" onclick="switchTeacherTab('contactbook')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    <button id="tabContactbookBtn" onclick="switchTeacherTab('contactbook')" class="hidden flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-book-open-reader block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">聯絡簿</span><span class="hidden sm:inline">電子聯絡簿</span>
                     </button>
                     <button id="tabSubmitlogBtn" onclick="switchTeacherTab('submitlog')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-clock-rotate-left block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">紀錄</span><span class="hidden sm:inline">送審紀錄</span>
                     </button>
-                    <button id="tabExamBtn" onclick="switchTeacherTab('exam')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    <button id="tabExamBtn" onclick="switchTeacherTab('exam')" class="hidden flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-chart-column block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">成績</span><span class="hidden sm:inline">平時考成績</span>
                     </button>
-                    <button id="tabMakeupBtn" onclick="switchTeacherTab('makeup')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
+                    <button id="tabMakeupBtn" onclick="switchTeacherTab('makeup')" class="hidden flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-clipboard-list block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">補考</span><span class="hidden sm:inline">補考名單</span><span id="examBadge" class="hidden ml-1 bg-rose-500 text-white text-[10px] font-bold rounded-full px-1.5 align-middle">0</span>
                     </button>
                     <button id="tabSubjectsBtn" onclick="switchTeacherTab('subjects')" class="flex-1 md:flex-none px-1 sm:px-3 py-1.5 sm:py-2 font-bold rounded-md whitespace-nowrap text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-shapes block sm:inline text-base sm:text-sm sm:mr-1"></i><span class="sm:hidden text-[11px] leading-tight">設定</span><span class="hidden sm:inline">科目與年級設定</span>
                     </button>
+                    <button id="tabShopBtn" onclick="switchTeacherTab('shop')" class="hidden"></button>
+                </div>
                 </div>
 
                 <div class="flex items-center space-x-2 w-full lg:w-auto justify-end">
@@ -397,6 +406,7 @@
                 </div>
             </div>
 
+            <div id="teacherShopTab" class="hidden"></div>
             <div id="teacherExamTab" class="hidden"></div>
             <div id="teacherMakeupTab" class="hidden"></div>
 
@@ -3092,9 +3102,26 @@ function checkAndCleanLifeCycleTasks() {
 
 /* ==================== 老師端核心邏輯 ==================== */
 
+/* 老師端頁籤分類：上排選分類，下排只顯示該分類的頁面 */
+const TEACHER_GROUPS_ = { work: ['tasks', 'dispatch', 'submitlog'], students: ['students', 'contactbook', 'subjects'], score: ['exam', 'makeup'], shop: ['shop'] };
+const teacherGroupLast_ = {};
+function switchTeacherGroup_(g) { switchTeacherTab(teacherGroupLast_[g] || TEACHER_GROUPS_[g][0]); }
+function showTeacherGroup_(tabName) {
+    const g = Object.keys(TEACHER_GROUPS_).find(k => TEACHER_GROUPS_[k].includes(tabName)) || 'work';
+    teacherGroupLast_[g] = tabName;
+    document.querySelectorAll("#teacherNavBar [data-group]").forEach(b => {
+        const on = b.dataset.group === g;
+        b.classList.toggle("bg-indigo-600", on); b.classList.toggle("text-white", on); b.classList.toggle("text-slate-600", !on);
+    });
+    Object.entries(TEACHER_GROUPS_).forEach(([k, list]) => list.forEach(t => {
+        if (t !== 'subjects') document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}Btn`)?.classList.toggle("hidden", k !== g || g === 'shop');
+    }));
+    document.getElementById("teacherSubTabs")?.classList.toggle("hidden", g === 'shop');
+}
+
 function switchTeacherTab(tabName) {
     try { sessionStorage.setItem("teacherTab", tabName); } catch (e) { /* 忽略 */ }
-    const tabs = ['tasks', 'dispatch', 'students', 'contactbook', 'submitlog', 'subjects', 'exam', 'makeup'];
+    const tabs = ['tasks', 'dispatch', 'students', 'contactbook', 'submitlog', 'subjects', 'exam', 'makeup', 'shop'];
     tabs.forEach(t => {
         const btn = document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}Btn`);
         const view = document.getElementById(`teacher${t.charAt(0).toUpperCase() + t.slice(1)}Tab`);
@@ -3109,6 +3136,8 @@ function switchTeacherTab(tabName) {
         }
     });
 
+    showTeacherGroup_(tabName);
+    if (tabName === 'shop' && window.renderShopTab_) window.renderShopTab_();
     if (tabName === 'tasks') renderTeacherTasksTable();
     setTimeout(updateQuickStudentBar_, 0);
     if (tabName === 'dispatch') renderDispatchManagement();
@@ -6476,6 +6505,7 @@ const EXAM_MAKEUP_MIN_RATE_ = 88;
 function examSetBadge_(n) {
     const el = document.getElementById("examBadge"); if (!el) return;
     el.textContent = n; el.classList.toggle("hidden", !n);
+    const gb = document.getElementById("examGroupBadge"); if (gb) { gb.textContent = n; gb.classList.toggle("hidden", !n); }
     el.title = n + " 人次待補考";
 }
 let examBadgeAt_ = 0;
@@ -7884,6 +7914,6 @@ async function refreshClassCodes_(res) {
     }
 }
     </script>
-<script src="game.js?v=20261224g"></script>
+<script src="game.js?v=20261224h"></script>
 </body>
 </html>
