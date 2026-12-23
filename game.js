@@ -20,7 +20,7 @@
     // 還沒畫好圖的先用表情符號；圖放進 assets/game/mon-N.png 後把編號加進 HAS_ART
     const EMOJI = "🦁🧨🪙🧧🏮🍡🎆🦉🐰🐝🐌🐸🐑🐦🐳🦄🐉🍙🐢🐟🪨🦎🌋🐤🐇🥮🐱🌙🤖🪲🐶⏰🐲🦊🐋🦄🦌🦚";
     const emoji = [...new Intl.Segmenter().segment(EMOJI)].map(x => x.segment);
-    const HAS_ART = i => i < 20;
+    const HAS_ART = i => i < 24;
     const monArt = (i, cls, box) => HAS_ART(i)
         ? `<img src="assets/game/mon-${i}.png?v=3" alt="" class="mon ${cls}">`
         : `<span class="mon inline-block leading-none ${box || "text-3xl"} ${cls.replace(/h-\d+|object-contain/g, "")}">${emoji[i - 16]}</span>`;
