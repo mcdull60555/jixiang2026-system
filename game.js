@@ -74,8 +74,8 @@
 
     function draw(box, cls, real) {
         const sid = loggedInStudentId;
-        const t = trials[sid] || (trials[sid] = { look: null, job: null, cards: [] });
-        const d = Object.assign({}, real, { look: t.look || real.look, job: t.job || real.job, cards: (real.cards || []).concat(t.cards), trophies: real.trophies + t.cards.length });
+        const t = trials[sid] || (trials[sid] = { look: null, job: null, cards: [], wallet: { balance: 10000, look: 0, job: 0 } });
+        const d = Object.assign({}, real, { wallet: isTeacherLoggedIn ? t.wallet : real.wallet, look: t.look || real.look, job: t.job || real.job, cards: (real.cards || []).concat(t.cards), trophies: real.trophies + t.cards.length });
         const into = Math.round(d.xpInto / d.xpNeed * 100), locked = d.overdue.length > 0;
         const gear = GEAR.map(([lv, key, name]) =>
             `<div class="text-center rounded-lg border border-slate-100 bg-amber-50/40 p-1 ${d.level >= lv ? "" : "opacity-30 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] text-slate-500">${d.level >= lv ? name : "Lv." + lv}</div></div>`).join("");
@@ -121,7 +121,17 @@
         const hero = `<div class="rounded-xl bg-gradient-to-b from-sky-100 to-lime-100 p-3 text-center">
             ${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-28 mx-auto object-contain")}
             ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title[2]}】</p>` : ""}
-            ${!d.job && mine ? `<div class="flex justify-center gap-2 mt-1">${[["boy", "男生"], ["girl", "女生"]].map(([k, n]) => `<button type="button" data-look="${k}" class="gameLook text-[11px] px-3 py-1 rounded-full ${look === k ? "bg-indigo-600 text-white" : "bg-white text-slate-600"}">${n}</button>`).join("")}</div>` : ""}</div>`;
+            </div>`;
+        const wal = d.wallet || { balance: 0, look: 0, job: 0 };
+        const shopRow = (item, name, about, price, ok, why, picker) => `<div class="rounded-lg border border-slate-200 p-2">
+            <div class="flex items-center gap-2"><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span></span>
+            <button type="button" data-buy="${item}" data-name="${name}" data-price="${price}" ${ok && wal.balance >= price ? "" : "disabled"} class="gameBuy shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg ${ok && wal.balance >= price ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} 點</button></div>
+            ${ok && wal[item] ? `<div class="flex flex-wrap gap-1 mt-2">${picker}</div>` : ""}</div>`;
+        const useBtn = (item, v, label) => `<button type="button" data-item="${item}" data-v="${v}" data-name="${label}" class="gameUse text-[11px] font-bold px-2 py-1 rounded-md bg-indigo-600 text-white">改成${label}</button>`;
+        const other = look === "boy" ? ["girl", "女生"] : ["boy", "男生"];
+        const shop = `<div class="space-y-1"><p class="text-[11px] font-bold text-slate-600">🛒 商城　餘額 <b class="text-amber-600">${wal.balance}</b> 點<span class="font-normal text-slate-400">（把實體點數交給老師充值）</span></p>
+            ${shopRow("look", "角色變換卡", "男女角互換，限 Lv.10 以前使用", 2000, d.level < 10, "Lv.10 之後不能換角色", useBtn("look", other[0], other[1]))}
+            ${shopRow("job", "轉職變更卡", "更換一轉職業", 5000, d.level >= 10 && !!d.job, "Lv.10 一轉之後才能使用", JOBS.filter(j => j[0] !== d.job).map(j => useBtn("job", j[0], j[1])).join(""))}</div>`;
         const weeks = d.weeks.map((w, i) => {
             if (i === 1 && !(w.open && w.hp)) return "";
             if (!w.hp) return `<p class="text-xs text-slate-500">本週的王還沒出現（老師還沒派發項目）</p>`;
@@ -160,7 +170,7 @@
                 const now = (MULTS.find(m => d.level >= m[0]) || [1, 1])[1], next = [...MULTS].reverse().find(m => d.level < m[0]);
                 return `🎟️ 寶箱點數加乘 <b>×${now}</b>${next ? `（Lv.${next[0]} 變 ×${next[1]}）` : "（最高）"}<br>上週 KPI 100% 並開寶箱，500 點才會加乘`;
             })()}</div>
-            <div class="grid grid-cols-4 gap-1">${gear}</div>${pick}${list}${weeks}${book}</div>`;
+            <div class="grid grid-cols-4 gap-1">${gear}</div>${pick}${list}${weeks}${shop}${book}</div>`;
         setAvatar(box, d);
         showPanel(box);
         const close = () => { openSid = null; showPanel(box); };
@@ -168,7 +178,7 @@
         if (first) box.firstElementChild.innerHTML = `
             <div class="flex justify-between items-center"><h3 class="font-bold text-slate-800 text-base">選擇你的角色</h3><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
             <div class="grid grid-cols-2 gap-3">${[["boy", "男生"], ["girl", "女生"]].map(([k, n]) => `<button type="button" data-look="${k}" class="gameLook rounded-xl border-2 border-slate-200 bg-gradient-to-b from-sky-100 to-lime-100 p-3 hover:border-indigo-500">${art("novice-" + k, "h-40 mx-auto object-contain")}<span class="block mt-2 font-bold text-slate-700">${n}</span></button>`).join("")}</div>
-            <p class="text-[11px] text-slate-500 text-center">Lv.10 轉職前都可以更換</p>`;
+            <p class="text-[11px] text-rose-600 text-center">選了就不能改，之後要換需用道具</p>`;
         box.querySelector(".gameClose").onclick = close;
         const bosses = box.querySelectorAll(".gameBoss");
         bosses.forEach(el => el.onclick = () => attack(el, JSON.parse(el.dataset.hits)));
@@ -191,9 +201,29 @@
             if (job) t.job = job;
             draw(box, cls, real);
         };
-        box.querySelectorAll(".gameLook").forEach(b => b.onclick = () => setHero(b.dataset.look, null));
+        box.querySelectorAll(".gameLook").forEach(b => b.onclick = () => {
+            if (confirm(`確定選「${b.dataset.look === "girl" ? "女生" : "男生"}」？選了就不能改，要換得用道具喔`)) setHero(b.dataset.look, null);
+        });
+        const shopCall = async (fn, args, btn) => {
+            btn.disabled = true;
+            const { data, error } = await sb.rpc(fn, args);
+            if (error) { alert(error.message); btn.disabled = false; return; }
+            draw(box, cls, data);
+        };
+        box.querySelectorAll(".gameBuy").forEach(b => b.onclick = () => {
+            const item = b.dataset.buy;
+            if (!confirm(`花 ${b.dataset.price} 點購買「${b.dataset.name}」？${item === "look" ? "\n到 Lv.10 之後就不能用了" : ""}`)) return;
+            if (isTeacherLoggedIn) { t.wallet.balance -= +b.dataset.price; t.wallet[item]++; return draw(box, cls, real); }
+            shopCall("game_shop_buy", { p_class: cls, p_item: item }, b);
+        });
+        box.querySelectorAll(".gameUse").forEach(b => b.onclick = () => {
+            const item = b.dataset.item;
+            if (!confirm(`使用道具改成「${b.dataset.name}」？`)) return;
+            if (isTeacherLoggedIn) { t.wallet[item]--; t[item] = b.dataset.v; return draw(box, cls, real); }
+            shopCall("game_use_item", { p_class: cls, p_item: item, p_value: b.dataset.v }, b);
+        });
         box.querySelectorAll(".gameJob").forEach(b => b.onclick = () => {
-            if (confirm(`確定轉職成「${b.dataset.name}」？選了就不能改喔`)) setHero(null, b.dataset.job);
+            if (confirm(`確定轉職成「${b.dataset.name}」？選了就不能改，要換得用道具喔`)) setHero(null, b.dataset.job);
         });
         const tryClaim = () => {   // 試開：當作本週全部完成，拿滿片數
             t.cards.push({ week: (real.weeks[0] || {}).weekStart || new Date().toISOString().slice(0, 10), done: 1, total: 1 });
@@ -219,11 +249,53 @@
         }, i * 320));
     }
 
+    /* 老師端：冒險商城點數充值（收實體點數後記帳） */
+    function renderTopup_(after) {
+        if (document.getElementById("topupCard")) return;
+        const box = document.createElement("div");
+        box.id = "topupCard";
+        box.className = "bg-white rounded-xl border border-slate-200 p-3 mb-3 shadow-sm";
+        box.innerHTML = `<details><summary class="cursor-pointer font-bold text-slate-800 text-sm">💰 點數充值 <span class="font-normal text-xs text-slate-500">冒險商城</span></summary>
+            <div class="mt-2 space-y-2">
+                <div class="flex flex-wrap gap-2 items-center">
+                    <select class="tuWho flex-1 min-w-[9rem] border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold"></select>
+                    <input type="number" inputmode="numeric" step="100" placeholder="點數" class="tuAmt w-24 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold">
+                    <button type="button" class="tuGo bg-indigo-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">充值</button>
+                </div>
+                <p class="text-[10px] text-slate-400">打錯了可以輸入負數扣回</p><div class="tuLog text-[11px] text-slate-500"></div>
+            </div></details>`;
+        after.after(box);
+        const who = box.querySelector(".tuWho"), amt = box.querySelector(".tuAmt"), go = box.querySelector(".tuGo");
+        const fill = d => {
+            const keep = who.value;
+            who.innerHTML = `<option value="">選擇學生</option>` + d.list.map(r => `<option value="${escHtml_(r.id)}" data-name="${escHtml_(r.name)}">${escHtml_(r.name)}（${r.balance} 點）</option>`).join("");
+            who.value = keep;
+            box.querySelector(".tuLog").innerHTML = d.log.map(l => `<p class="border-t border-slate-100 py-0.5">${escHtml_(l.at)}　${escHtml_(l.name)}　${l.amount > 0 ? "+" : ""}${l.amount}　${escHtml_(l.reason)}</p>`).join("");
+        };
+        const load = async () => {
+            const { data, error } = await sb.rpc("game_wallet_list");
+            if (error) console.warn("game_wallet_list", error.message); else fill(data);
+        };
+        box.querySelector("details").addEventListener("toggle", ev => { if (ev.target.open) load(); });
+        go.onclick = async () => {
+            const n = Number(amt.value);
+            if (!who.value || !Number.isInteger(n) || !n) return alert("請選學生並輸入點數");
+            if (!confirm(`${who.selectedOptions[0].dataset.name}：${n > 0 ? "充值" : "扣回"} ${Math.abs(n)} 點？`)) return;
+            go.disabled = true;
+            const { data, error } = await sb.rpc("game_topup", { p_student_id: who.value, p_amount: n });
+            go.disabled = false;
+            if (error) return alert("儲存失敗：" + error.message);
+            amt.value = ""; fill(data);
+        };
+    }
+
     /* 老師端：上週 KPI 發點名單 */
     let pBusy = false, pAt = 0;
     window.renderPointsCard_ = async function () {
         const box = document.getElementById("pointsCard");
-        if (!box || !isTeacherLoggedIn || pBusy || Date.now() - pAt < 3000) return;
+        if (!box || !isTeacherLoggedIn) return;
+        renderTopup_(box);
+        if (pBusy || Date.now() - pAt < 3000) return;
         pBusy = true;
         const { data, error } = await sb.rpc("game_points_list");
         pBusy = false; pAt = Date.now();
