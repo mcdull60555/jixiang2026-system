@@ -7698,7 +7698,7 @@ function styleUserInfo_() {
         if (chs.length && key === k) return;
         leave(); key = k;
         chs = cls.map(cid => {
-            const ch = sb.channel("jx-online:" + cid, { config: { presence: { key: String(loggedInStudentId) } } });
+            const ch = sb.channel("jx-online:" + cid, { config: { private: true, presence: { key: String(loggedInStudentId) } } });
             ch.subscribe(async st => {
                 if (st === "SUBSCRIBED") { try { await gasPost_("ping", {}); } catch (_) {} try { await ch.track({ at: Date.now() }); } catch (_) {} }
             });
@@ -7715,7 +7715,7 @@ function styleUserInfo_() {
     let box = null, listEl = null, countEl = null, collapsed = false, timer = null, busy = false;
     let online = [], receivedAt = 0, lastFetch = 0;
     // 即時通知（Supabase Presence）：學生上線／下線時立刻更新；連不上就退回定時查詢
-    let pch = null, pKey = "", pReady = false, present = new Set(), refreshTimer = null;
+    let pch = null, pKey = "", pReady = false, pStatus = "未連線", present = new Set(), refreshTimer = null;
     // 名單 = 資料庫認為在線的 + 頻道裡的；頻道通知「離開」的人，馬上拿掉（約 100 秒內不讓資料庫的舊紀錄再把他加回來）
     const gone = new Map();
     const nameOf = id => { const st = ((window.appData && window.appData.students) || []).find(x => String(x.id) === id); return st ? st.name : ""; };
@@ -7743,7 +7743,7 @@ function styleUserInfo_() {
         box.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:45;font-family:inherit;display:none;flex-direction:column;align-items:flex-end;gap:6px";
         box.innerHTML =
             '<div id="onlineList" style="display:none;min-width:190px;max-width:260px;max-height:50vh;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 10px;font-size:12px;color:#334155"></div>' +
-            '<button id="onlineBtn" type="button" style="background:#059669;color:#fff;border:0;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.2);cursor:pointer">🟢 <span id="onlineCount">0</span> 人在線</button>';
+            '<button id="onlineBtn" type="button" style="background:#059669;color:#fff;border:0;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.2);cursor:pointer">🟢 <span id="onlineCount">0</span> 人在線<span id="onlineMode" style="font-weight:400;font-size:11px;margin-left:4px"></span></button>';
         document.body.appendChild(box);
         listEl = box.querySelector("#onlineList");
         countEl = box.querySelector("#onlineCount");
@@ -7758,6 +7758,7 @@ function styleUserInfo_() {
         const extra = Math.max(0, Math.round((Date.now() - receivedAt) / 1000));
         const vis = visibleList();
         countEl.textContent = vis.length;
+        const bt = box.querySelector("#onlineBtn"); if (bt) { bt.title = "即時通知：" + (pReady ? "正常" : pStatus); box.querySelector("#onlineMode").textContent = pReady ? "" : "（定時更新）"; }
         // 有學生在線就直接列出來；老師按按鈕可以收起來，沒人在線時不顯示清單
         const showList = vis.length > 0 && !collapsed;
         listEl.style.display = showList ? "block" : "none";
@@ -7800,9 +7801,9 @@ function styleUserInfo_() {
         if (pch && pKey === cid) return;
         leaveP(); pKey = cid;
         try {
-            pch = sb.channel("jx-online:" + cid, { config: { presence: { key: "teacher-" + Math.random().toString(36).slice(2) } } });
+            pch = sb.channel("jx-online:" + cid, { config: { private: true, presence: { key: "teacher-" + Math.random().toString(36).slice(2) } } });
             pch.on("presence", { event: "sync" }, syncP)
-               .subscribe(st => { if (st === "SUBSCRIBED") { pReady = true; syncP(); poll(); } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") { pReady = false; render(); } });
+               .subscribe((st, err) => { pStatus = st + (err && err.message ? "：" + err.message : ""); if (st === "SUBSCRIBED") { pReady = true; syncP(); poll(); } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") { pReady = false; console.warn("在線頻道", pStatus); render(); } });
         } catch (_) { pReady = false; }
     }
 
