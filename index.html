@@ -5948,7 +5948,7 @@ window.ExamUI = (function () {
 .ex-chip.warn{background:#ffe4e6;color:#be123c}.ex-chip.mute{background:#f1f5f9;color:#64748b}
 .ex-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .ex-tile{border:1px solid #e2e8f0;border-radius:10px;padding:8px;text-align:center}
-.ex-new{display:inline-block;margin-left:4px;background:#e11d48;color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:1px 7px;vertical-align:middle}
+.ex-new{display:inline-block;margin-top:4px;background:#e11d48;color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:1px 7px;vertical-align:middle}
 .ex-tile small{display:block;color:#64748b;font-size:11px}.ex-tile b{display:block;font-size:20px;line-height:1.5;white-space:nowrap}
 .ex-muted{color:#64748b;font-size:12px;line-height:1.6;margin:6px 0 0}
 .ex-comment{white-space:pre-wrap;background:#f8fafc;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.8;margin-top:10px}`;
@@ -6019,7 +6019,7 @@ window.ExamUI = (function () {
         const gate = api && api.makeupGate ? api.makeupGate() : { ok: true };
         const mkBtn = (t, i, k) => {
             if (k !== "warn" || t.makeup != null || !api || !api.requestMakeup) return "";
-            if (t.requested) return `<br><span class="ex-chip ok" style="margin-top:4px">已登記補考</span><button class="ex-btn sm mk-btn" data-i="${i}" data-cancel="1">取消</button>`;
+            if (t.requested) return `<br><span class="ex-chip ok" style="margin-top:4px">已登記補考</span><br><button class="ex-btn sm mk-btn" data-i="${i}" data-cancel="1" style="margin-top:4px">取消</button>`;
             return `<br><button class="ex-btn sm mk-btn ${gate.ok || t.mark === "缺" ? "pri" : "off"}" data-i="${i}" style="margin:4px 0 0">登記補考</button>`;
         };
         box.innerHTML = `<div class="ex-card ex-stu">
@@ -6037,7 +6037,7 @@ window.ExamUI = (function () {
             const [k, label] = mk && absentT ? status(t.makeup, null, s, t.subject) : mk && t.makeup >= passFor(t.subject, s.pass) ? ["ok", "補考通過"] : status(t.score, t.mark, s, t.subject);
             return `<tr><td class="l">${esc(tname(t))}${t.date ? `<br><small class="ex-d">${shortD(t.date)}</small>` : ""}</td>
             <td><b class="ex-sc ${scCls(mk && absentT ? t.makeup : t.score, t, s)}">${mk && absentT ? fmt(t.makeup) : t.mark ? esc(t.mark) : fmt(t.score)}</b>${mk && absentT ? `<br><small>（補考）</small>` : ""}</td>
-            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${t.isNew ? `<span class="ex-new">新成績</span>` : ""}${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
+            ${hasAvg ? `<td>${fmt(t.classAvg)}</td>` : ""}<td><span class="ex-chip ${k}">${label}</span>${t.isNew ? `<br><span class="ex-new">新成績</span>` : ""}${mk && !absentT ? `<br><small style="font-weight:700;color:#334155">補考 ${fmt(t.makeup)} 分</small>` : ""}${mkBtn(t, i, k)}</td></tr>`; }).join("")}
           </tbody></table></div>
           ${diagHtml(s)}
           <p class="ex-muted">國語、社會、自然 ${s.pass} 分以上達標，數學 ${MATH_PASS} 分以上達標，${s.top} 分以上優異。缺考不排名；名次只顯示前三名。</p>
