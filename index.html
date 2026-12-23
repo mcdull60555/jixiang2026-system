@@ -6012,7 +6012,8 @@ window.ExamUI = (function () {
         if (!sheets.length) { box.innerHTML = '<div class="ex-card" style="text-align:center;color:#64748b">這位學生還沒有成績單</div>'; return; }
         const s = sheets.find(x => x.id === pick) || sheets[0];
         s.tests = s.tests.slice().sort(testOrder);   // 依考試日期排，同一天再依科目、單元
-        const need = s.tests.filter(t => (t.mark === "缺" || (t.score != null && t.score < passFor(t.subject, s.pass))) && t.makeup == null);   // 補考只有一次：有補考成績就不再算待補考
+        const need = s.tests.filter(t => (t.mark === "缺" || (t.score != null && t.score < passFor(t.subject, s.pass))) && t.makeup == null);
+        const needAll = sheets.reduce((n, sh) => n + sh.tests.filter(t => (t.mark === "缺" || (t.score != null && t.score < passFor(t.subject, sh.pass))) && t.makeup == null).length, 0);   // 全期（所有已發布的成績單）   // 補考只有一次：有補考成績就不再算待補考
         const hasAvg = s.tests.some(t => t.classAvg != null);
         const gate = api && api.makeupGate ? api.makeupGate() : { ok: true };
         const mkBtn = (t, i, k) => {
@@ -6027,7 +6028,7 @@ window.ExamUI = (function () {
             <div class="ex-tile"><small>我的平均</small><b>${fmt(s.avg)}</b></div>
             ${s.classAvgAll != null ? `<div class="ex-tile"><small>班上平均</small><b>${fmt(s.classAvgAll)}</b></div>` : ""}
             <div class="ex-tile"><small>名次</small><b style="font-size:17px">${s.rank ? "第 " + s.rank + " 名" : s.tests.some(t => t.mark === "缺") ? "不排名" : "未進前三"}</b></div>
-            <div class="ex-tile"><small>待補考</small><b style="color:${need.length ? "#be123c" : "inherit"}">${need.length}</b></div></div>
+            <div class="ex-tile"><small>待補考 本期</small><b style="color:${need.length ? "#be123c" : "inherit"}">${need.length}</b><small style="margin-top:1px">全期 <b style="display:inline;font-size:14px;color:${needAll ? "#be123c" : "inherit"}">${needAll}</b></small></div></div>
           <div class="ex-scroll"><table><thead><tr><th class="l">測驗</th><th>我的分數</th>${hasAvg ? "<th>班平均</th>" : ""}<th>狀態</th></tr></thead><tbody>
           ${s.tests.map((t, i) => {
             const mk = t.makeup != null, absentT = t.mark === "缺";
