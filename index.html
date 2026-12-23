@@ -1895,6 +1895,8 @@ async function sbOnline_() {
 async function sbLogout_(body) {
     // 畫面程式切換身分時，會對「剛被取代的舊 token」呼叫 logout；那種情況不能把新登入的身分登出
     if (body && body.token && body.token === _sbPrevToken) return { status: "success" };
+    try { if (window.jxPresenceLeave_) window.jxPresenceLeave_(); } catch (_) { /* 忽略 */ }
+    try { if (_sbProfile && _sbProfile.role === "student") await sb.rpc("student_offline"); } catch (_) { /* 忽略 */ }
     try { await sb.auth.signOut({ scope: "local" }); } catch (_) { /* 忽略 */ }
     _sbProfile = null;
     return { status: "success" };
@@ -7703,6 +7705,7 @@ function styleUserInfo_() {
             return ch;
         });
     }
+    window.jxPresenceLeave_ = leave;
     document.addEventListener("DOMContentLoaded", () => { setInterval(watch, 3000); watch(); });
     document.addEventListener("visibilitychange", watch);
     window.addEventListener("pagehide", leave);
