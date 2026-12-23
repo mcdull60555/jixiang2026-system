@@ -7698,10 +7698,14 @@ function styleUserInfo_() {
         if (chs.length && key === k) return;
         leave(); key = k;
         try { const { data } = await sb.auth.getSession(); if (data && data.session) await sb.realtime.setAuth(data.session.access_token); } catch (_) {}
+        const dbg = /[?&]dbg=1/.test(location.search), dbgLog = [];
+        const showDbg = () => { if (!dbg) return; let el = document.getElementById("jxDbg"); if (!el) { el = document.createElement("pre"); el.id = "jxDbg"; el.style.cssText = "position:fixed;left:4px;bottom:4px;z-index:99999;max-width:96vw;background:#000c;color:#0f0;font-size:11px;padding:6px;white-space:pre-wrap;margin:0"; document.body.appendChild(el); } el.textContent = dbgLog.join("\n"); };
+        dbgLog.push("學生 " + loggedInStudentId + " 班級 " + cls.join(",")); showDbg();
         chs = cls.map(cid => {
             const ch = sb.channel("jx-online:" + cid, { config: { private: true, presence: { key: String(loggedInStudentId) } } });
-            ch.subscribe(async st => {
-                if (st === "SUBSCRIBED") { try { await gasPost_("ping", {}); } catch (_) {} try { await ch.track({ at: Date.now() }); } catch (_) {} }
+            ch.subscribe(async (st, err) => {
+                dbgLog.push(cid + " 狀態 " + st + (err && err.message ? " " + err.message : "")); showDbg();
+                if (st === "SUBSCRIBED") { try { await gasPost_("ping", {}); } catch (_) {} try { const r = await ch.track({ at: Date.now() }); dbgLog.push("track 結果 " + r); } catch (e) { dbgLog.push("track 錯誤 " + (e && e.message)); } setTimeout(() => { dbgLog.push("頻道內 " + Object.keys(ch.presenceState()).join(",")); showDbg(); }, 2000); showDbg(); }
                 else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT") { setTimeout(leave, 0); }   // 失敗就退出，3 秒後自動重新加入
             });
             return ch;
