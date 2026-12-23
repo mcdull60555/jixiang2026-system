@@ -6410,12 +6410,14 @@ function renderTeacherExam_() {
     ExamUI.teacher(box.firstChild, examApi_);
 }
 let stPane_ = "task";
-let exLatestScored_ = 0, exSeenKey_ = "";
+let exLatestScored_ = 0, exSeenMs_ = 0, exSeenOn_ = false;
 function setStudentPane_(p) {
     stPane_ = p;
-    if (p === "score" && exSeenKey_ && exLatestScored_ && !isTeacherLoggedIn) {   // 學生打開成績單：紅點消失，下次登入不再提醒
-        try { localStorage.setItem(exSeenKey_, String(exLatestScored_)); } catch (e) { }
+    if (p === "score" && exSeenOn_ && exLatestScored_ > exSeenMs_ && !isTeacherLoggedIn) {   // 學生打開成績單：紅點消失；「看過了」記在資料庫（登入帳號），換裝置也不會再出現
+        const upto = exLatestScored_ + 1;   // +1 毫秒：資料庫時間比毫秒更細，避免剛好差一點點又被當成新的
+        exSeenMs_ = upto;
         document.getElementById("stScoreDot")?.classList.add("hidden");
+        sb.rpc("mark_my_exam_seen", { p_upto: new Date(upto).toISOString() }).then(r => { if (r.error) console.warn("記錄已看失敗", r.error.message); });
     }
     [["task", "Task"], ["cb", "Cb"], ["score", "Score"]].forEach(([k, n]) => {
         const on = k === p;
@@ -6455,20 +6457,21 @@ function renderStudentExam_(studentId) {
         myReport: async () => {
             if (isTeacherLoggedIn) return examApi_.studentReport(studentId);
             const rep = await examApi_.myReport();
-            // 老師登記補考／缺考補考成績後，學生端成績單按鈕出現紅點、該測驗標「新成績」，打開成績單後就清掉
-            exSeenKey_ = "exSeen_" + studentId;
-            let seen = 0; try { seen = Number(localStorage.getItem(exSeenKey_)) || 0; } catch (e) { }
+            // 老師登記補考／缺考補考成績後，學生端成績單按鈕出現紅點、該測驗標「新成績」；打開成績單後清掉（記在資料庫，不是瀏覽器）
+            let seen = Infinity, ok = false;
+            try { const r = await sb.rpc("get_my_exam_seen"); if (!r.error && r.data) { seen = Date.parse(r.data) || 0; ok = true; } } catch (e) { }   // 讀不到就不顯示紅點，免得亂提醒
+            exSeenOn_ = ok; exSeenMs_ = ok ? seen : 0;
             let latest = 0, fresh = 0;
             rep.forEach(sh => (sh.tests || []).forEach(t => {
                 const at = t.scoredAt ? Date.parse(t.scoredAt) : 0;
                 if (at > latest) latest = at;
-                t.isNew = at > seen;
+                t.isNew = ok && at > seen;
                 if (t.isNew) fresh++;
             }));
             exLatestScored_ = latest;
             const dot = document.getElementById("stScoreDot");
             if (dot) { dot.textContent = fresh; dot.classList.toggle("hidden", !fresh || stPane_ === "score"); dot.title = fresh + " 筆新的補考成績"; }
-            if (fresh && stPane_ === "score") { try { localStorage.setItem(exSeenKey_, String(latest)); } catch (e) { } }
+            if (fresh && stPane_ === "score") { exSeenMs_ = latest + 1; sb.rpc("mark_my_exam_seen", { p_upto: new Date(latest + 1).toISOString() }); }
             return rep;
         },
         preview: !!isTeacherLoggedIn,   // 老師預覽：不能登記補考；學生本人才可以
