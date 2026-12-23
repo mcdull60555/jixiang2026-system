@@ -6154,17 +6154,19 @@ window.ExamUI = (function () {
                         const low = !absent && c.score != null && c.score < passFor(t.subject, S.pass) && c.makeup == null;
                         if (!absent && !low) return;
                         const reg = (requests || []).some(q => q.student_id === st.id && q.subject === t.subject && q.unit === t.unit && q.type === t.type && (!absent || q.kind === "absent"));
-                        if (!by.has(st.id)) by.set(st.id, { name: st.name, grade: S.grade, items: [] });
+                        if (!by.has(st.id)) by.set(st.id, { name: st.name, grade: S.grade || st.grade, school: st.school || "", st, items: [] });
                         by.get(st.id).items.push({ t, absent, reg, score: c.score });
                     }));
                 });
-                const list = [...by.values()].sort((a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name, "zh-Hant"));
+                const gradeOrd = (window.appData && window.appData.grades) || [], gr = g => { const i = gradeOrd.indexOf(g); return i < 0 ? 9999 : i; }, cm = (x, y) => String(x || "").localeCompare(String(y || ""), "zh-Hant", { numeric: true });
+                const list = [...by.values()].sort((a, b) => gr(a.grade) - gr(b.grade) || cm(a.grade, b.grade) || cm(a.school, b.school) || cm(a.name, b.name));
                 const nAbs = list.reduce((n, x) => n + x.items.filter(i => i.absent).length, 0), nLow = list.reduce((n, x) => n + x.items.filter(i => !i.absent).length, 0);
                 owedCard = list.length ? `<div class="ex-card"><div class="ex-row ex-head"><h3>缺考與未達標總覽</h3><span class="ex-chip warn">缺考 ${nAbs} 項</span><span class="ex-chip warn">未達標 ${nLow} 項</span></div>
-                  <div class="ex-scroll"><table><thead><tr><th class="l">學生</th><th>缺考</th><th>未達標</th><th class="l">項目</th></tr></thead><tbody>
+                  <div class="ex-scroll"><table><thead><tr><th class="l">學生</th><th>缺考</th><th>未達標</th><th class="l">要補的項目</th></tr></thead><tbody>
                   ${list.map(x => { const a = x.items.filter(i => i.absent), l = x.items.filter(i => !i.absent);
-                      return `<tr><td class="l">${esc(x.name)}<br><small style="color:#64748b">${esc(x.grade || "")}</small></td><td class="${a.length ? "low" : ""}">${a.length}</td><td class="${l.length ? "low" : ""}">${l.length}</td>
-                      <td class="l" style="font-size:13px;line-height:1.9">${x.items.map(i => `<span style="display:inline-block;margin:0 6px 2px 0;white-space:nowrap">${i.absent ? "缺考 " : ""}${esc(tname(i.t))}${i.absent ? "" : " " + fmt(i.score)}${i.reg ? ` <small style="color:#1d4ed8">已登記</small>` : ""}</span>`).join("")}</td></tr>`; }).join("")}</tbody></table></div>
+                      const pill = i => `<span style="display:inline-flex;align-items:center;gap:6px;margin:0 6px 6px 0;padding:3px 10px 3px 4px;border:1px solid ${i.absent ? "#fecaca" : "#fde68a"};background:${i.absent ? "#fff1f2" : "#fffbeb"};border-radius:999px;font-size:13px;white-space:nowrap"><b style="background:${i.absent ? "#be123c" : "#b45309"};color:#fff;border-radius:999px;padding:1px 8px;font-weight:700">${i.absent ? "缺考" : "未達標 " + fmt(i.score)}</b>${esc(tname(i.t))}${i.reg ? ` <small style="color:#1d4ed8;font-weight:700">已登記</small>` : ""}</span>`;
+                      return `<tr><td class="l" style="white-space:nowrap"><b>${esc(x.name)}</b><br><small style="color:#64748b">${esc([x.grade, x.school].filter(Boolean).join("　"))}</small></td><td class="${a.length ? "low" : ""}">${a.length}</td><td class="${l.length ? "low" : ""}">${l.length}</td>
+                      <td class="l" style="min-width:260px;white-space:normal">${[...a, ...l].map(pill).join("")}</td></tr>`; }).join("")}</tbody></table></div>
                   <p class="ex-muted">這裡是還沒補完的項目：缺考的還沒有成績，或成績未達標、還沒有補考成績。已登記的會同時出現在上面的補考名單；輸入成績後，這一項就會自動從這裡消失。</p></div>`
                   : `<div class="ex-card"><div class="ex-row ex-head"><h3>缺考與未達標總覽</h3><span class="ex-chip mute">0 項</span></div><p class="ex-muted">目前沒有缺考或未達標的項目。</p></div>`;
             }
