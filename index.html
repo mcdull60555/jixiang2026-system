@@ -7683,7 +7683,7 @@ function styleUserInfo_() {
     <script>
 /* ==================== 老師端：右下角「正在上線的學生」 ==================== */
 (function () {
-    let box = null, listEl = null, countEl = null, open = false, timer = null, busy = false;
+    let box = null, listEl = null, countEl = null, collapsed = false, timer = null, busy = false;
     let online = [], receivedAt = 0;
 
     function fmt(sec) {
@@ -7705,7 +7705,7 @@ function styleUserInfo_() {
         document.body.appendChild(box);
         listEl = box.querySelector("#onlineList");
         countEl = box.querySelector("#onlineCount");
-        box.querySelector("#onlineBtn").addEventListener("click", () => { open = !open; render(); });
+        box.querySelector("#onlineBtn").addEventListener("click", () => { collapsed = !collapsed; render(); });
     }
 
     function render() {
@@ -7715,8 +7715,10 @@ function styleUserInfo_() {
         if (!shouldShow) return;
         const extra = Math.max(0, Math.round((Date.now() - receivedAt) / 1000));
         countEl.textContent = online.length;
-        listEl.style.display = open ? "block" : "none";
-        if (!open) return;
+        // 有學生在線就直接列出來；老師按按鈕可以收起來，沒人在線時不顯示清單
+        const showList = online.length > 0 && !collapsed;
+        listEl.style.display = showList ? "block" : "none";
+        if (!showList) return;
         listEl.innerHTML = online.length
             ? '<div style="font-weight:700;margin-bottom:4px">目前在線的學生</div>' + online.map(o =>
                 '<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid #f1f5f9"><span>' + esc(o.name) + '</span><span style="color:#059669;font-weight:700;white-space:nowrap">' + fmt((o.seconds || 0) + extra) + '</span></div>').join("")
