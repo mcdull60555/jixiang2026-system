@@ -135,8 +135,8 @@
             else if (left) foot = `<span class="text-slate-500">沒打倒也有寶箱，下週一、二領</span>`;
             else foot = `<span class="text-slate-500">王倒下了！週五開放領寶箱</span>`;
             return `<div class="border border-slate-200 rounded-xl p-3 space-y-2">
-                <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}全班打王：${MONSTERS[boss]}</span><span>${!left ? "已打倒" : left > 70 ? "精神飽滿" : left > 30 ? "受傷了" : "快倒了！"}</span></div>
-                ${art("mon-" + boss, "h-16 mx-auto object-contain" + (left ? "" : " grayscale opacity-50"))}
+                <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}全班打王：${MONSTERS[boss]}</span><span>${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
+                <div class="gameBoss relative h-24 flex items-end justify-center cursor-pointer" data-hits='${JSON.stringify(w.hits || [])}'>${art("mon-" + boss, "h-16 object-contain" + (left ? "" : " grayscale opacity-50"))}</div>
                 <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${left / w.hp * 100}%"></div></div>
                 <div class="flex justify-between items-center gap-2 text-xs"><span class="text-slate-500">你的貢獻 ${w.share}%</span>${foot}</div></div>`;
         }).join("");
@@ -149,6 +149,7 @@
             <div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
                 <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
+                <button type="button" class="trialHit bg-rose-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">⚔️ 試攻擊</button>
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
             ${hero}
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into}%"></div></div><p class="text-[10px] text-slate-500 mt-1">再 ${d.xpNeed - d.xpInto} 經驗值升級</p></div>
@@ -166,6 +167,16 @@
             <div class="grid grid-cols-2 gap-3">${[["boy", "男生"], ["girl", "女生"]].map(([k, n]) => `<button type="button" data-look="${k}" class="gameLook rounded-xl border-2 border-slate-200 bg-gradient-to-b from-sky-100 to-lime-100 p-3 hover:border-indigo-500">${art("novice-" + k, "h-40 mx-auto object-contain")}<span class="block mt-2 font-bold text-slate-700">${n}</span></button>`).join("")}</div>
             <p class="text-[11px] text-slate-500 text-center">Lv.10 轉職前都可以更換</p>`;
         box.querySelector(".gameClose").onclick = close;
+        const bosses = box.querySelectorAll(".gameBoss");
+        bosses.forEach(el => el.onclick = () => attack(el, JSON.parse(el.dataset.hits)));
+        if (openSid === loggedInStudentId && bosses[0]) attack(bosses[0], JSON.parse(bosses[0].dataset.hits));
+        const tryHit = box.querySelector(".trialHit");
+        if (tryHit) tryHit.onclick = () => {
+            const el = box.querySelector(".gameBoss");
+            if (!el) return alert("這週還沒有王");
+            el.scrollIntoView({ block: "center" });
+            attack(el, Array.from({ length: 6 }, (_, i) => i === 2 ? { kind: "crit", n: 94 } : i === 4 ? { kind: "miss", n: 0 } : { kind: "hit", n: 45 + Math.floor(Math.random() * 16) }));
+        };
         box.onclick = ev => { if (ev.target === box) close(); };
         const setHero = (look, job) => {
             if (look) t.look = look;
@@ -183,6 +194,21 @@
         box.querySelectorAll(".gameClaim, .trialClaim").forEach(b => b.onclick = tryClaim);
         const reset = box.querySelector(".trialReset");
         if (reset) reset.onclick = () => { delete trials[sid]; draw(box, cls, real); };
+    }
+
+    // 普攻動畫：傷害數字往上飄，王被打到會晃（hits 是新到舊，播放時從舊的開始）
+    function attack(el, hits) {
+        const img = el.querySelector("img");
+        if (!img || !el.animate) return;
+        [...hits].reverse().forEach((h, i) => setTimeout(() => {
+            if (!el.isConnected) return;
+            const n = document.createElement("span");
+            n.textContent = h.kind === "miss" ? "MISS" : h.kind === "crit" ? `暴擊 ${h.n}!` : h.n;
+            n.style.cssText = `position:absolute;bottom:40px;left:${35 + (i % 4) * 9}%;pointer-events:none;font-weight:900;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.45);font-size:${h.kind === "crit" ? 20 : 16}px;color:${h.kind === "miss" ? "#94a3b8" : h.kind === "crit" ? "#f97316" : "#ef4444"}`;
+            el.appendChild(n);
+            n.animate([{ transform: "translateY(0)", opacity: 1 }, { transform: "translateY(-44px)", opacity: 0 }], { duration: 900, easing: "ease-out", fill: "forwards" }).onfinish = () => n.remove();
+            if (h.kind !== "miss") img.animate([{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(5px)" }, { transform: "translateX(0)" }], { duration: 180 });
+        }, i * 320));
     }
 
     /* 老師端：上週 KPI 發點名單 */
