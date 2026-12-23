@@ -1,6 +1,8 @@
 /* 基翔學習通：冒險模式（目前只給老師試玩，學生看不到；試玩操作只留在畫面上，不寫進資料庫） */
 (function () {
-    const GEAR = [[1, "shoes", "鞋子"], [2, "weapon", "武器"], [3, "top", "上衣"], [4, "pants", "下身"], [5, "hat", "帽子"], [6, "gloves", "手套"], [7, "cape", "披風"], [15, "face", "臉飾"]];
+    // [解鎖等級, 代號, 名稱, 價格(P), 攻擊加成%]　要跟資料庫 private.game_gear_list 一致
+    const GEAR = [[1, "shoes", "鞋子", 200, 2], [2, "weapon", "武器", 300, 6], [3, "top", "上衣", 400, 2], [4, "pants", "下身", 400, 2], [5, "hat", "帽子", 500, 2], [6, "gloves", "手套", 600, 3], [7, "cape", "披風", 800, 3], [15, "face", "臉飾", 1500, 5]];
+    const gearAtk = own => GEAR.filter(g => own.includes(g[1])).reduce((n, g) => n + g[4], 0);
     const JOBS = [["sword", "劍士", "近戰物理坦克與輸出，血高防厚。"],
         ["support", "服事", "團隊核心治療與輔助，提供補血與增益狀態。"],
         ["mage", "魔法師", "遠程屬性魔法輸出，擅長大範圍法術轟炸，群體刷怪效率極快。"],
@@ -92,7 +94,7 @@
 
     function draw(box, cls, real) {
         const sid = loggedInStudentId;
-        const t = trials[sid] || (trials[sid] = { look: null, job: null, cards: [], wallet: { balance: 10000, look: 0, job: 0 } });
+        const t = trials[sid] || (trials[sid] = { look: null, job: null, cards: [], gear: [], wallet: { balance: 10000, look: 0, job: 0 } });
         const d = Object.assign({}, real, { wallet: isTeacherLoggedIn ? t.wallet : real.wallet, look: t.look || real.look, job: t.job || real.job, cards: (real.cards || []).concat(t.cards), trophies: real.trophies + t.cards.length });
         const need = l => 100 * (l - 1) + 25 * (l - 1) * (l - 2);
         if (isTeacherLoggedIn && (t.boost || (t.job && !real.job && real.level >= 10))) {   // 試玩：模擬 Lv.10 與轉職後用溢出經驗升級
@@ -102,8 +104,13 @@
             d.xpInto = xp - need(d.level); d.xpNeed = need(d.level + 1) - need(d.level);
         }
         const into = () => Math.min(Math.round(d.xpInto / d.xpNeed * 100), 100), locked = d.overdue.length > 0;
-        const gear = GEAR.map(([lv, key, name]) =>
-            `<div class="text-center rounded-lg border border-slate-100 bg-amber-50/40 p-1 ${d.level >= lv ? "" : "opacity-30 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] text-slate-500">${d.level >= lv ? name : "Lv." + lv}</div></div>`).join("");
+        const own = (real.gear || []).concat(isTeacherLoggedIn ? t.gear : []);
+        // 試玩多給 3000 P；試開寶箱的碎片 × 10 也算進去
+        const coins = isTeacherLoggedIn ? (real.coins || 0) + 3000 + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) : (real.coins || 0);
+        const gear = GEAR.map(([lv, key, name, price, atk]) => {
+            const has = own.includes(key), open = d.level >= lv, can = !has && open && coins >= price;
+            return `<div class="text-center rounded-lg border p-1 ${has ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${open || has ? "" : "opacity-40 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] font-bold text-slate-600">${name}</div><div class="text-[10px] text-rose-600">攻擊 +${atk}%</div>${has ? `<div class="text-[10px] font-bold text-emerald-600 py-0.5">✓ 已裝備</div>` : open ? `<button type="button" data-gear="${key}" data-name="${name}" data-price="${price}" ${can ? "" : "disabled"} class="gameGear w-full text-[10px] font-bold rounded-md py-0.5 ${can ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} P</button>` : `<div class="text-[10px] text-slate-500 py-0.5">Lv.${lv}・${price}P</div>`}</div>`;
+        }).join("");
         if (!JOBS.some(j => j[0] === d.job)) d.job = null;
         const jobName = (JOBS.find(j => j[0] === d.job) || [0, "見習生"])[1];
         const look = d.look || "boy", mine = true;
@@ -175,7 +182,7 @@
             if (!w.hp) return `<p class="text-xs text-slate-500">本週的王還沒出現（老師還沒派發項目）</p>`;
             const left = Math.max(w.hp - w.damage, 0), boss = monsterOf(w.weekStart);
             let foot;
-            if (w.claimed) foot = `<span class="text-emerald-600 font-bold">✅ 已領取 ${shardsOf((d.cards || []).find(c => c.week === w.weekStart))} 片碎片</span>`;
+            if (w.claimed) foot = `<span class="text-emerald-600 font-bold">✅ 已領取 ${shardsOf((d.cards || []).find(c => c.week === w.weekStart))} 片碎片、${10 * shardsOf((d.cards || []).find(c => c.week === w.weekStart))} P</span>`;
             else if (w.canClaim && !w.win) foot = `<button type="button" data-week="${w.weekStart}" class="gameClaim bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">🎁 領取寶箱</button>`;
             else if (w.canClaim) foot = `<button type="button" data-week="${w.weekStart}" class="gameClaim bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">🎁 領取寶箱</button>`;
             else if (locked) foot = `<span class="text-rose-600 font-bold">🔒 寶箱鎖住了：先把拖欠的項目補完</span>`;
@@ -197,7 +204,7 @@
         if (box.parentElement !== document.body) document.body.appendChild(box);
         box.className = "fixed inset-0 z-[9000] bg-slate-900/60 overflow-y-auto p-3";
         box.innerHTML = `<div class="bg-white rounded-xl p-3 sm:p-4 shadow-xl space-y-3 max-w-md mx-auto">
-            <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><span class="ml-auto text-xs font-bold text-amber-600">🎁 寶箱 ${d.trophies}</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
+            <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><span class="ml-auto text-xs font-bold text-amber-600 text-right">🎁 寶箱 ${d.trophies}<br>🪙 ${coins} P</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
             <div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
                 <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
@@ -205,7 +212,7 @@
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
             ${hero}
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into()}%"></div></div><p class="text-[10px] text-slate-500 mt-1">經驗值 ${d.xpInto} / ${d.xpNeed}${d.level >= 10 && !d.job ? `　<b class="text-rose-600">未轉職不升級，經驗只拿一半</b>` : ""}</p></div>
-            <div data-sec="gear" class="space-y-2"><div class="grid grid-cols-4 gap-1">${gear}</div></div>
+            <div data-sec="gear" class="space-y-2"><p class="text-[11px] font-bold text-slate-600">🪙 討伐幣 <b class="text-amber-600">${coins}</b> P　裝備攻擊 +${gearAtk(own)}%</p><div class="grid grid-cols-4 gap-1">${gear}</div><p class="text-[10px] text-slate-400">討伐幣從寶箱拿，1 片碎片＝10 P</p></div>
             ${d.level >= 10 && !d.job ? `<div data-sec="job">${pick}</div>` : ""}
             <div data-sec="boss" class="space-y-2">${list}${weeks}</div>
             <div data-sec="shop">${shop}</div>
@@ -256,9 +263,10 @@
                 const hit = t.list[week][t.used[week] || 0];
                 if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生本週還沒有攻擊次數");
                 t.used[week] = (t.used[week] || 0) + 1;
-                t.dmg[week] = (t.dmg[week] || 0) + Number(hit.n);
+                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100));   // 試玩買的裝備也算進傷害
+                t.dmg[week] = (t.dmg[week] || 0) + n;
                 const max = raw.hpMax, now = Math.max(raw.hpNow - t.dmg[week], 0), card = el.parentElement;
-                attack(el, [hit]);
+                attack(el, [Object.assign({}, hit, { n })]);
                 card.querySelector(".gameHp").textContent = now ? `HP ${now} / ${max}` : "已打倒";
                 card.querySelector(".gameBar").style.width = `${now / max * 100}%`;
                 b.textContent = `⚔️ 攻擊！（剩 ${t.list[week].length - t.used[week]} 次・試玩）`;
@@ -300,6 +308,11 @@
         });
         box.querySelectorAll(".gameJob").forEach(b => b.onclick = () => {
             if (confirm(`確定轉職成「${b.dataset.name}」？選了就不能改，要換得用道具喔`)) setHero(null, b.dataset.job);
+        });
+        box.querySelectorAll(".gameGear").forEach(b => b.onclick = () => {
+            if (!confirm(`花 ${b.dataset.price} P 購買「${b.dataset.name}」？`)) return;
+            if (isTeacherLoggedIn) { t.gear.push(b.dataset.gear); return draw(box, cls, real); }
+            shopCall("game_gear_buy", { p_class: cls, p_gear: b.dataset.gear }, b);
         });
         const tryClaim = () => {   // 試開：當作本週全部完成，拿滿片數
             t.cards.push({ week: (real.weeks[0] || {}).weekStart || new Date().toISOString().slice(0, 10), done: 1, total: 1 });
