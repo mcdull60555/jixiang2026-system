@@ -137,8 +137,8 @@
         const trialView = w => {
             const cut = isTeacherLoggedIn && (t.dmg || {})[w.weekStart];
             if (!cut || !w.hp) return w;
-            const max = w.hpMax || 3000, now = Math.max((w.hpNow ?? max) - cut, 0);
-            return Object.assign({}, w, { hpMax: max, hpNow: now, damage: now ? Math.min(Math.floor(100 * (1 - now / max)), 99) : 100 });
+            const max = w.hpMax, now = Math.max(w.hpNow - cut, 0);
+            return Object.assign({}, w, { swings: Math.max((t.list?.[w.weekStart]?.length || 0) - t.used[w.weekStart], 0), hpNow: now, damage: now ? Math.min(Math.floor(100 * (1 - now / max)), 99) : 100 });
         };
         const weeks = d.weeks.map((raw, i) => {
             const w = trialView(raw);
@@ -194,17 +194,25 @@
         if (openSid === loggedInStudentId && bosses[0]) attack(bosses[0], JSON.parse(bosses[0].dataset.hits));
         box.querySelectorAll(".gameAttack").forEach(b => b.onclick = async () => {
             const el = b.parentElement.querySelector(".gameBoss");
-            if (isTeacherLoggedIn) {   // 老師試玩：扣畫面上的血（傷害放大，約 12 下打倒），不寫進資料庫
+            if (isTeacherLoggedIn) {   // 老師試玩：照這位學生實際的每一下扣畫面上的血，不寫進資料庫
                 const week = b.dataset.week, raw = d.weeks.find(w => w.weekStart === week);
-                const max = raw.hpMax || 3000, r = Math.random();
-                const kind = r < 0.1 ? "miss" : r < 0.3 ? "crit" : "hit";
-                const n = kind === "miss" ? 0 : Math.round(max / 12 * (0.8 + Math.random() * 0.4) * (kind === "crit" ? 1.8 : 1));
-                t.dmg = t.dmg || {};
-                t.dmg[week] = (t.dmg[week] || 0) + n;
-                const now = Math.max((raw.hpNow ?? max) - t.dmg[week], 0), card = el.parentElement;
-                attack(el, [{ kind, n }]);
+                t.list = t.list || {}; t.used = t.used || {}; t.dmg = t.dmg || {};
+                if (!t.list[week]) {
+                    b.disabled = true;
+                    const { data, error } = await sb.rpc("game_preview_swings", { p_student_id: sid, p_class: cls, p_week: week });
+                    b.disabled = false;
+                    if (error) return alert("讀取失敗：" + error.message);
+                    t.list[week] = data;
+                }
+                const hit = t.list[week][t.used[week] || 0];
+                if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生本週還沒有攻擊次數");
+                t.used[week] = (t.used[week] || 0) + 1;
+                t.dmg[week] = (t.dmg[week] || 0) + Number(hit.n);
+                const max = raw.hpMax, now = Math.max(raw.hpNow - t.dmg[week], 0), card = el.parentElement;
+                attack(el, [hit]);
                 card.querySelector(".gameHp").textContent = now ? `HP ${now} / ${max}` : "已打倒";
                 card.querySelector(".gameBar").style.width = `${now / max * 100}%`;
+                b.textContent = `⚔️ 攻擊！（剩 ${t.list[week].length - t.used[week]} 次・試玩）`;
                 if (!now) { el.querySelector("img").classList.add("grayscale", "opacity-50"); b.remove(); }
                 return;
             }
