@@ -7760,7 +7760,7 @@ function styleUserInfo_() {
         const extra = Math.max(0, Math.round((Date.now() - receivedAt) / 1000));
         const vis = visibleList();
         countEl.textContent = vis.length;
-        const bt = box.querySelector("#onlineBtn"); if (bt) { bt.title = "即時通知：" + (pReady ? "正常" : pStatus); box.querySelector("#onlineMode").textContent = pReady ? "" : "（定時更新）"; }
+        const bt = box.querySelector("#onlineBtn"); if (bt) { bt.title = "即時通知：" + (pReady ? "正常，頻道內 " + present.size + " 位學生" : pStatus); box.querySelector("#onlineMode").textContent = pReady ? "" : "（定時更新）"; }
         // 有學生在線就直接列出來；老師按按鈕可以收起來，沒人在線時不顯示清單
         const showList = vis.length > 0 && !collapsed;
         listEl.style.display = showList ? "block" : "none";
