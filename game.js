@@ -134,7 +134,14 @@
         const shop = `<div class="space-y-1"><p class="text-[11px] font-bold text-slate-600">🛒 商城　餘額 <b class="text-amber-600">${wal.balance}</b> 點<span class="font-normal text-slate-400">（把實體點數交給老師充值）</span></p>
             ${shopRow("look", "角色變換卡", "男女角互換，限 Lv.10 以前使用", 2000, d.level < 10, "Lv.10 之後不能換角色", useBtn("look", other[0], other[1]))}
             ${shopRow("job", "轉職變更卡", "更換一轉職業", 5000, d.level >= 10 && !!d.job, "Lv.10 一轉之後才能使用", JOBS.filter(j => j[0] !== d.job).map(j => useBtn("job", j[0], j[1])).join(""))}</div>`;
-        const weeks = d.weeks.map((w, i) => {
+        const trialView = w => {
+            const cut = isTeacherLoggedIn && (t.dmg || {})[w.weekStart];
+            if (!cut || !w.hp) return w;
+            const max = w.hpMax || 3000, now = Math.max((w.hpNow ?? max) - cut, 0);
+            return Object.assign({}, w, { hpMax: max, hpNow: now, damage: now ? Math.min(Math.floor(100 * (1 - now / max)), 99) : 100 });
+        };
+        const weeks = d.weeks.map((raw, i) => {
+            const w = trialView(raw);
             if (i === 1 && !(w.open && w.hp)) return "";
             if (!w.hp) return `<p class="text-xs text-slate-500">本週的王還沒出現（老師還沒派發項目）</p>`;
             const left = Math.max(w.hp - w.damage, 0), boss = monsterOf(w.weekStart);
@@ -147,9 +154,9 @@
             else if (left) foot = `<span class="text-slate-500">沒打倒也有寶箱，下週一、二領</span>`;
             else foot = `<span class="text-slate-500">王倒下了！</span>`;
             return `<div class="border border-slate-200 rounded-xl p-3 space-y-2">
-                <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}全班打王：${MONSTERS[boss]}</span><span>${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
+                <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}全班打王：${MONSTERS[boss]}</span><span class="gameHp">${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
                 <div class="gameBoss relative h-24 flex items-end justify-center cursor-pointer" data-hits='${JSON.stringify(w.hits || [])}'>${art("mon-" + boss, "h-16 object-contain" + (left ? "" : " grayscale opacity-50"))}</div>
-                <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${left / w.hp * 100}%"></div></div>
+                <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="gameBar h-full bg-rose-500 transition-all duration-300" style="width:${left / w.hp * 100}%"></div></div>
                 ${w.attackOpen || (isTeacherLoggedIn && !i) ? (left && (w.swings || isTeacherLoggedIn)
                     ? `<button type="button" data-week="${w.weekStart}" class="gameAttack w-full bg-rose-500 text-white font-black text-base py-3 rounded-xl active:scale-95">⚔️ 攻擊！（剩 ${w.swings ?? 0} 次${isTeacherLoggedIn ? "・試玩" : ""}）</button>`
                     : left ? `<p class="text-center text-xs text-slate-500">攻擊次數用完了</p>` : "")
@@ -187,9 +194,18 @@
         if (openSid === loggedInStudentId && bosses[0]) attack(bosses[0], JSON.parse(bosses[0].dataset.hits));
         box.querySelectorAll(".gameAttack").forEach(b => b.onclick = async () => {
             const el = b.parentElement.querySelector(".gameBoss");
-            if (isTeacherLoggedIn) {   // 老師試玩：只跑動畫，不寫進資料庫
-                const r = Math.random();
-                attack(el, [r < 0.1 ? { kind: "miss", n: 0 } : r < 0.3 ? { kind: "crit", n: 94 } : { kind: "hit", n: 45 + Math.floor(Math.random() * 16) }]);
+            if (isTeacherLoggedIn) {   // 老師試玩：扣畫面上的血（傷害放大，約 12 下打倒），不寫進資料庫
+                const week = b.dataset.week, raw = d.weeks.find(w => w.weekStart === week);
+                const max = raw.hpMax || 3000, r = Math.random();
+                const kind = r < 0.1 ? "miss" : r < 0.3 ? "crit" : "hit";
+                const n = kind === "miss" ? 0 : Math.round(max / 12 * (0.8 + Math.random() * 0.4) * (kind === "crit" ? 1.8 : 1));
+                t.dmg = t.dmg || {};
+                t.dmg[week] = (t.dmg[week] || 0) + n;
+                const now = Math.max((raw.hpNow ?? max) - t.dmg[week], 0), card = el.parentElement;
+                attack(el, [{ kind, n }]);
+                card.querySelector(".gameHp").textContent = now ? `HP ${now} / ${max}` : "已打倒";
+                card.querySelector(".gameBar").style.width = `${now / max * 100}%`;
+                if (!now) { el.querySelector("img").classList.add("grayscale", "opacity-50"); b.remove(); }
                 return;
             }
             b.disabled = true;
