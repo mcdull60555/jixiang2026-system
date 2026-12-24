@@ -212,11 +212,16 @@
         const shop = `<div class="space-y-1"><p class="text-[11px] font-bold text-slate-600">🛒 商城　餘額 <b class="text-amber-600">${wal.balance}</b> 點<span class="font-normal text-slate-400">（把實體點數交給老師充值）</span></p>
             ${shopRow("look", "角色變換卡", "男女角互換，限 Lv.10 以前使用", 2000, d.level < 10, "Lv.10 之後不能換角色", useBtn("look", other[0], other[1]))}
             ${shopRow("job", "轉職變更卡", "更換一轉職業", 5000, d.level >= 10 && !!d.job, "Lv.10 一轉之後才能使用", JOBS.filter(j => j[0] !== d.job).map(j => useBtn("job", j[0], j[1])).join(""))}</div>`;
+        // 老師試玩的貢獻％：這位學生（原本＋試玩）傷害 ÷ 全班目前總傷害，只顯示、不存檔
+        const trialShare = (raw, cut) => {
+            const all = raw.hpMax - raw.hpNow;
+            return Math.round(100 * (all * raw.share / 100 + cut) / (all + cut));
+        };
         const trialView = w => {
             const cut = isTeacherLoggedIn && (t.dmg || {})[w.weekStart];
             if (!cut || !w.hp) return w;
             const max = w.hpMax, now = Math.max(w.hpNow - cut, 0);
-            return Object.assign({}, w, { swings: Math.max((t.list?.[w.weekStart]?.length || 0) - t.used[w.weekStart], 0), hpNow: now, damage: now ? Math.min(Math.floor(100 * (1 - now / max)), 99) : 100 });
+            return Object.assign({}, w, { share: trialShare(w, cut), mine: Math.max(w.mine, 1), swings: Math.max((t.list?.[w.weekStart]?.length || 0) - t.used[w.weekStart], 0), hpNow: now, damage: now ? Math.min(Math.floor(100 * (1 - now / max)), 99) : 100 });
         };
         const weeks = d.weeks.map((raw, i) => {
             const w = trialView(raw);
@@ -239,7 +244,7 @@
                     ? `<button type="button" data-week="${w.weekStart}" class="gameAttack w-full bg-rose-500 text-white font-black text-base py-3 rounded-xl active:scale-95">⚔️ 攻擊！（剩 ${w.swings ?? 0} 次${isTeacherLoggedIn ? "・試玩" : ""}）</button>`
                     : left ? `<p class="text-center text-xs text-slate-500">攻擊次數用完了</p>` : "")
                 : !i && left ? `<p class="text-center text-xs text-slate-500">週六、日開放攻擊｜已累積 ${w.swings ?? 0} 次</p>` : ""}
-                <div class="flex justify-between items-center gap-2 text-xs"><span class="text-slate-500">你的貢獻 ${w.share}%</span>${foot}</div></div>`;
+                <div class="flex justify-between items-center gap-2 text-xs"><span class="gameShare text-slate-500">你的貢獻 ${w.share}%</span>${w.mine ? foot : foot.replace("<span ", '<span data-nohit="1" ')}</div></div>`;
         }).join("");
         const list = locked ? `<div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700"><p class="font-bold">拖欠中 ${d.overdue.length} 項</p>${d.overdue.slice(0, 5).map(t =>
             `<p>・${escHtml_(t.date.slice(5))} ${escHtml_(t.subject)} ${escHtml_(t.title)}${t.status === "待訂正" ? "（待訂正）" : ""}</p>`).join("")}${d.overdue.length > 5 ? "<p>…</p>" : ""}</div>` : "";
@@ -311,6 +316,9 @@
                 attack(el, [Object.assign({}, hit, { n })]);
                 card.querySelector(".gameHp").textContent = now ? `HP ${now} / ${max}` : "已打倒";
                 card.querySelector(".gameBar").style.width = `${now / max * 100}%`;
+                card.querySelector(".gameShare").textContent = `你的貢獻 ${trialShare(raw, t.dmg[week])}%`;
+                const nohit = card.querySelector("[data-nohit]");
+                if (nohit && nohit.textContent.startsWith("至少攻擊")) nohit.textContent = now ? "沒打倒也有寶箱，下週一、二領" : "王倒下了！";
                 b.textContent = `⚔️ 攻擊！（剩 ${t.list[week].length - t.used[week]} 次・試玩）`;
                 if (!now) { el.querySelector(".mon").classList.add("grayscale", "opacity-50"); b.remove(); }
                 return;
