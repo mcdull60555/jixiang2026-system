@@ -96,7 +96,7 @@
             page("⚔️", "怎麼打得更痛", ["上週作業完成越多，攻擊次數越多。", "上週完成率越高，越容易打中、越容易出現暴擊；太低會一直 MISS。", "等級、轉職、裝備、稱號、解鎖隱藏王，都會讓攻擊力變高。", "每週有一個「加成職業」，跟你一樣的話會打得更痛。", "全班完成率太低時，王的血量會變多，要大家一起加油！"]) +
             page("⭐", "升級和轉職", ["老師審核「已完成」就有經驗值，2 個上課日內完成還有加分。", "Lv.10 可以一轉，五個職業選一個，攻擊 +10%。", "到了 Lv.10 還沒轉職，不會升級，經驗只拿一半。"]) +
             page("🔒", "拖欠會怎樣", ["超過 2 個上課日還沒交，就算拖欠（待訂正從老師退回那天算）。", "有拖欠還是可以打王，但是<b>寶箱會鎖住</b>，補完才能領。", "已經送出、等老師審核的不算拖欠。"]) +
-            page("🎁", "寶箱", ["至少攻擊 1 次才能領。", "你打的傷害越多、上週完成率越高，碎片越多（最多 10 片，王沒倒最多 8 片）。", "每 1 片碎片同時拿到 10 P 討伐幣。", `累積寶箱 ${PRIZES.map(x => `${x[0]} 個得「${x[2]}」`).join("、")}，還有額外的 P。`, "週末打王傷害前三名，週一、二多領一個加碼寶箱：第 1 名 3 片＋15 P、第 2 名 2 片＋10 P、第 3 名 1 片＋5 P。要先領一般寶箱。", "上週 KPI 100% 又開了寶箱，實體點數會依等級加乘（Lv.5、Lv.10、Lv.15 越來越高）。"]) +
+            page("🎁", "寶箱", ["至少攻擊 1 次才能領。", "第一次建立角色送開服禮寶箱：1～2 片碎片＋5 或 10 P（不算在累積寶箱裡）。", "你打的傷害越多、上週完成率越高，碎片越多（最多 10 片，王沒倒最多 8 片）。", "每 1 片碎片同時拿到 10 P 討伐幣。", `累積寶箱 ${PRIZES.map(x => `${x[0]} 個得「${x[2]}」`).join("、")}，還有額外的 P。`, "週末打王傷害前三名，週一、二多領一個加碼寶箱：第 1 名 3 片＋15 P、第 2 名 2 片＋10 P、第 3 名 1 片＋5 P。要先領一般寶箱。", "上週 KPI 100% 又開了寶箱，實體點數會依等級加乘（Lv.5、Lv.10、Lv.15 越來越高）。"]) +
             page("🛡️", "裝備（用討伐幣 P 買）", [...GEAR.map(([lv, , name, price, atk]) => `${name}：Lv.${lv} 開放，${price} P，攻擊 +${atk}%`)]) +
             page("📖", "怪物圖鑑", ["每個月有 4 隻週王，寶箱會給當月的怪物碎片。", `湊滿 ${NEED} 片，按「解鎖」就能收進圖鑑；集滿一個月的 4 隻有稱號可以領。`, "多出來的碎片，可以用轉換器變成萬用碎片，補以前月份不夠的部分。"]) +
             page("✨", "隱藏王", ["每領到一個稀有、史詩或傳說稱號，可以單人挑戰 1 次。", "按攻擊會一次打完；王會回擊，你的血歸零就結束。王的血量會保留到下次。", `打倒才掉 1～3 片碎片，湊滿 ${HIDDEN_NEED} 片解鎖，得 200 P、攻擊 +3%。`, "每打倒一次，下一隻的血量會變多。", "每個月第 5 週是全班一起打隱藏王，打倒後開寶箱可多拿 1～5 片。"]) +
@@ -420,6 +420,7 @@
             ${canUnlock ? `<button type="button" class="gameGoBook w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🔓 碎片湊滿了！可以解鎖新怪物</button>` : ""}
             ${showHidden ? `<button type="button" class="gameGoHidden w-full rounded-xl border-2 border-violet-400 bg-violet-100 py-2 text-xs font-black text-violet-700">✨ 隱藏王挑戰${run ? "進行中" : ready.length ? "　碎片滿了，去解鎖" : tickets.length ? "開啟了！" : ""}</button>` : ""}
             ${hero}
+            ${real.gift ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 開服禮寶箱</p><p>獲得 ${real.gift.shards} 片碎片、${real.gift.coins} P</p></div>` : ""}
             ${(real.penalties || []).length ? `<div class="rounded-xl border border-rose-300 bg-rose-50 p-2 text-[11px] text-rose-700"><p class="font-bold">⚠️ 沒寫就送出，扣 ${real.penalties.reduce((n, p) => n + p.coins, 0)} P（最近 7 天）</p>${real.penalties.slice(0, 5).map(p => `<p>・${escHtml_(p.date.slice(5))} ${escHtml_(p.title)}　−${p.coins} P</p>`).join("")}</div>` : ""}
             <button type="button" data-panel="guide" class="gameMenu w-full rounded-xl border-2 border-white bg-amber-50 py-2 text-xs font-black text-amber-800 shadow-sm">📔 冒險日誌（玩法說明）</button>
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into()}%"></div></div><p class="text-[10px] text-slate-500 mt-1">經驗值 ${d.xpInto} / ${d.xpNeed}${d.level >= 10 && !d.job ? `　<b class="text-rose-600">未轉職不升級，經驗只拿一半</b>` : ""}</p></div>
