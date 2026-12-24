@@ -11,6 +11,9 @@
     // 造型（整套換裝，只改外觀、不加攻擊）：圖放 assets/game/skin-代號-boy／girl.png。目前只有 GM 看得到
     const SKINS = [["xmas", "聖誕造型", 500]];   // [代號, 名稱, 價格(討伐幣 P)]
     const SWAP_RATE = 10, SWAP_CAP = 100;   // 點數換討伐幣：10 點 = 1 P，每週最多換 100 P，單向。目前只有 GM
+    // 商城商品 [代號, 名稱, 預設價格, 單位]。老師端可改價格與上下架；目前存在 GM 紀錄的 shop，只套用到 GM
+    const SHOP_ITEMS = [["look", "角色變換卡", 2000, "點"], ["job", "轉職變更卡", 5000, "點"], ["converter", "萬用碎片轉換器", 200, "點"]].concat(SKINS.map(x => [x[0], x[1], x[2], "P"]));
+    const shopCfg = (shop, key) => Object.assign({ price: SHOP_ITEMS.find(x => x[0] === key)[2], on: true }, (shop || {})[key]);
     const art = (n, cls) => `<img src="assets/game/${n}.png?v=3" alt="" class="${cls}">`;
     // 0～15 原有圖；16～47 各月新王；48～53 隱藏王
     const MONSTERS = ["小青龍", "獨眼泡泡", "紅帽菇菇", "藍海章魚", "青苔石巨人", "火尾狐", "企鵝王", "魔法幽靈",
@@ -285,7 +288,7 @@
         // 試玩多給 3000 P；試開寶箱的碎片 × 10 也算進去
         const trialQuests = isTeacherLoggedIn ? t.quests || [] : [];
         const quests = (real.quests || []).map(q => trialQuests.includes(q.weekStart + q.key) ? Object.assign({}, q, { claimed: true, canClaim: false }) : q);
-        const coins = isTeacherLoggedIn ? (real.coins || 0) + 5 * trialQuests.length + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length - SKINS.filter(x => (t.skins || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + (t.swapped || 0) : (real.coins || 0);
+        const coins = isTeacherLoggedIn ? (real.coins || 0) + 5 * trialQuests.length + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length - SKINS.filter(x => (t.skins || []).includes(x[0])).reduce((n, x) => n + ((t.skinPaid || {})[x[0]] ?? x[2]), 0) + (t.swapped || 0) : (real.coins || 0);
         const gear = GEAR.map(([lv, key, name, price, atk]) => {
             const has = own.includes(key), open = d.level >= lv, can = !has && open && coins >= price;
             return `<div class="text-center rounded-lg border p-1 ${has ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${open || has ? "" : "opacity-40 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] font-bold text-slate-600">${name}</div><div class="text-[10px] text-rose-600">攻擊 +${atk}%</div>${has ? `<div class="text-[10px] font-bold text-emerald-600 py-0.5">✓ 已裝備</div>` : open ? `<button type="button" data-gear="${key}" data-name="${name}" data-price="${price}" ${can ? "" : "disabled"} class="gameGear w-full text-[10px] font-bold rounded-md py-0.5 ${can ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} P</button>` : `<div class="text-[10px] text-slate-500 py-0.5">Lv.${lv}・${price}P</div>`}</div>`;
@@ -396,11 +399,14 @@
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
         // 可一次買 1～99 個；上限同時看餘額與本週剩餘次數
         const shopRow = (item, name, about, price, ok, why, picker, left = 99) => {
-            const max = Math.min(99, left, Math.floor(wal.balance / price)), can = ok && max >= 1;
+            const cfg = real.gm ? shopCfg(t.shop, item) : { price, on: true };
+            price = cfg.price;
+            if (!cfg.on && !wal[item]) return "";   // 下架：手上還有道具的仍可使用
+            const max = Math.min(99, left, Math.floor(wal.balance / price)), can = cfg.on && ok && max >= 1;
             const step = (v, label) => `<button type="button" data-step="${v}" class="gameStep h-8 w-8 rounded-lg border border-slate-200 bg-white text-base font-bold text-slate-600">${label}</button>`;
             return `<div class="rounded-lg border border-slate-200 p-2">
-            <div class="flex items-center gap-2">${itemIcon(item, "h-14 w-16")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span><span class="block text-[11px] font-bold text-amber-600">${price} 點／個</span></span>
-            ${can ? "" : `<button type="button" disabled class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400">${price} 點</button>`}</div>
+            <div class="flex items-center gap-2">${itemIcon(item, "h-14 w-16")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span><span class="block text-[11px] font-bold text-amber-600">${cfg.on ? `${price} 點／個` : "已下架"}</span></span>
+            ${can || !cfg.on ? "" : `<button type="button" disabled class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400">${price} 點</button>`}</div>
             ${can ? `<div class="mt-2 flex items-center justify-end gap-1">${step(-1, "−")}<input type="number" inputmode="numeric" min="1" max="${max}" value="1" aria-label="${name}數量" class="gameQty h-8 w-14 rounded-lg border border-slate-200 text-center text-sm font-bold">${step(1, "＋")}
                 <button type="button" data-buy="${item}" data-name="${name}" data-price="${price}" class="gameBuy ml-1 h-8 min-w-[7rem] rounded-lg bg-amber-500 px-3 text-xs font-bold text-white">購買 ${price} 點</button></div>` : ""}
             ${ok && wal[item] ? `<div class="flex flex-wrap gap-1 mt-2">${picker}</div>` : ""}</div>`;
@@ -419,7 +425,7 @@
                 ${max > 0 ? `<div class="flex items-center gap-2"><select class="gameSwapQty h-8 flex-1 rounded-lg border border-slate-200 text-sm" aria-label="兌換數量">${Array.from({ length: max / 10 }, (_, i) => (i + 1) * 10).map(n => `<option value="${n}">${n * SWAP_RATE} 點 → ${n} P</option>`).join("")}</select><button type="button" class="gameSwap shrink-0 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-bold text-white">兌換</button></div>` : `<p class="text-[11px] font-bold text-slate-400">${used >= SWAP_CAP ? "本週已換滿" : "點數不足"}</p>`}</div>`;
             })() : ""}
             ${real.gm ? `<p class="pt-1 text-[11px] font-bold text-slate-600">👕 造型　討伐幣 <b class="text-amber-600">${coins}</b> P<span class="font-normal text-slate-400">　只改外觀，不加攻擊</span></p>
-            ${SKINS.map(([k, n, price]) => { const has = (t.skins || []).includes(k); return `<div class="flex items-center gap-2 rounded-lg border border-slate-200 p-2">${art(`skin-${k}-${look}`, "h-20 w-16 shrink-0 object-contain")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[11px] font-bold text-amber-600">${price} P</span></span>${has ? `<span class="shrink-0 text-[11px] font-bold text-emerald-600">✓ 已擁有</span>` : `<button type="button" data-skinbuy="${k}" data-name="${n}" data-price="${price}" ${coins >= price ? "" : "disabled"} class="gameSkinBuy shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold ${coins >= price ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">購買 ${price} P</button>`}</div>`; }).join("")}` : ""}</div>`;
+            ${SKINS.map(([k, n]) => { const has = (t.skins || []).includes(k), { price, on } = shopCfg(t.shop, k); if (!on && !has) return ""; return `<div class="flex items-center gap-2 rounded-lg border border-slate-200 p-2">${art(`skin-${k}-${look}`, "h-20 w-16 shrink-0 object-contain")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[11px] font-bold text-amber-600">${price} P</span></span>${has ? `<span class="shrink-0 text-[11px] font-bold text-emerald-600">✓ 已擁有</span>` : `<button type="button" data-skinbuy="${k}" data-name="${n}" data-price="${price}" ${coins >= price ? "" : "disabled"} class="gameSkinBuy shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold ${coins >= price ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">購買 ${price} P</button>`}</div>`; }).join("")}` : ""}</div>`;
         // 老師試玩的貢獻％：這位學生（原本＋試玩）傷害 ÷ 全班目前總傷害，只顯示、不存檔
         const trialShare = (raw, cut) => {
             const all = raw.hpMax - raw.hpNow;
@@ -588,7 +594,7 @@
         });
         box.querySelectorAll(".gameSkinBuy").forEach(b => b.onclick = () => {   // 目前只有 GM 有這個按鈕
             if (!confirm(`花 ${b.dataset.price} P 購買「${b.dataset.name}」？`)) return;
-            t.skins = (t.skins || []).concat(b.dataset.skinbuy); t.skin = b.dataset.skinbuy; draw(box, cls, real);
+            t.skinPaid = Object.assign({}, t.skinPaid, { [b.dataset.skinbuy]: Number(b.dataset.price) }); t.skins = (t.skins || []).concat(b.dataset.skinbuy); t.skin = b.dataset.skinbuy; draw(box, cls, real);
         });
         box.querySelectorAll(".gameSkin").forEach(b => b.onclick = () => { t.skin = b.dataset.skin || null; draw(box, cls, real); });
         box.querySelectorAll(".gameLook").forEach(b => b.onclick = () => {
@@ -745,7 +751,7 @@
         const boost = box.querySelector(".trialBoost");
         if (boost) boost.onclick = () => { t.boost = true; draw(box, cls, real); };
         const reset = box.querySelector(".trialReset");
-        if (reset) reset.onclick = () => { delete trials[sid]; draw(box, cls, real); };
+        if (reset) reset.onclick = () => { if (real.gm) trials[GM] = Object.assign(gmFresh(), { shop: t.shop }); else delete trials[sid]; draw(box, cls, real); };
         box.querySelectorAll(".gmLv").forEach(b => b.onclick = () => { t.lv = Number(b.dataset.lv); draw(box, cls, real); });
         const late = box.querySelector(".gmLate");
         if (late) late.onclick = () => { t.late = !t.late; draw(box, cls, real); };
@@ -863,6 +869,43 @@
             </div></div>
             <div class="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm lg:order-1 lg:flex-1"><p class="font-bold text-slate-800 text-sm mb-2">🛒 商品<span class="text-[11px] font-normal text-slate-400">（學生在角色視窗購買）</span></p>
                 <div class="grid gap-2 sm:grid-cols-2">${goods("look", "角色變換卡", "男女角互換，限 Lv.10 以前", 2000)}${goods("job", "轉職變更卡", "更換一轉職業", 5000)}${goods("converter", "萬用碎片轉換器", "多的碎片＋50 P → 萬用碎片，每週限 5 個", 200)}</div></div>`;
+        const set = document.createElement("div");
+        set.className = "rounded-xl border border-indigo-200 bg-indigo-50 p-3 space-y-2";
+        set.innerHTML = `<p class="text-sm font-bold text-slate-800">⚙️ 商品設定<span class="text-[11px] font-normal text-indigo-600">（測試中：只套用到 GM 角色，學生價格不變）</span></p>
+            ${SHOP_ITEMS.map(([k, n, , unit]) => `<div data-shop="${k}" class="flex items-center gap-2 rounded-lg bg-white border border-slate-200 p-2 text-xs"><span class="min-w-0 flex-1 font-bold text-slate-700">${n}</span><input type="number" inputmode="numeric" min="1" step="1" aria-label="${n}價格" class="ssPrice w-24 rounded-lg border border-slate-300 px-2 py-1 text-right font-bold"><span class="w-4 text-slate-500">${unit}</span><label class="flex shrink-0 items-center gap-1 font-bold text-slate-600"><input type="checkbox" class="ssOn">上架</label></div>`).join("")}
+            <button type="button" class="ssSave w-full rounded-lg bg-indigo-600 py-2 text-xs font-bold text-white" disabled>儲存設定</button>`;
+        box.querySelector(".lg\\:order-1").appendChild(set);
+        const save = set.querySelector(".ssSave");
+        const readGm = async () => {
+            await gmQueue;
+            const { data, error } = await sb.rpc("game_gm_load");
+            if (error) { alert("商品設定讀取失敗：" + error.message); return null; }
+            return Object.assign(gmFresh(), data || {});
+        };
+        readGm().then(state => {
+            if (!state) return;
+            set.querySelectorAll("[data-shop]").forEach(row => {
+                const c = shopCfg(state.shop, row.dataset.shop);
+                row.querySelector(".ssPrice").value = c.price; row.querySelector(".ssOn").checked = c.on;
+            });
+            save.disabled = false;
+        });
+        save.onclick = async () => {
+            const shop = {};
+            for (const row of set.querySelectorAll("[data-shop]")) {
+                const price = Number(row.querySelector(".ssPrice").value);
+                if (!Number.isInteger(price) || price < 1) return alert("價格請輸入 1 以上的整數");
+                shop[row.dataset.shop] = { price, on: row.querySelector(".ssOn").checked };
+            }
+            save.disabled = true;
+            const state = await readGm();
+            if (state) {
+                state.shop = shop;
+                const { error } = await sb.rpc("game_gm_save", { p_state: state });
+                if (error) alert("儲存失敗：" + error.message); else { trials[GM] = state; alert("已儲存（目前只套用到 GM）"); }
+            }
+            save.disabled = false;
+        };
         tab.appendChild(box);
         tab.showHunt(tab.dataset.hunt || "boss");
         const who = box.querySelector(".tuWho"), amt = box.querySelector(".tuAmt"), go = box.querySelector(".tuGo");
