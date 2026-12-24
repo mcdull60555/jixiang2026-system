@@ -55,7 +55,7 @@
     const monsterOf = week => bossWeek(week).boss;
     const PRIZES = [[3, "prize-star", "見習勇者", "星星徽章"], [6, "prize-mask", "怪物獵人", "神祕面具"], [10, "prize-cape", "傳說英雄", "黃金披風"]];
     const chestCoins = n => (n >= 3 ? 200 : 0) + (n >= 6 ? 400 : 0) + (n >= 10 ? 800 : 0);   // 要跟資料庫 private.game_coins 一致
-    const NEED = 10, HIDDEN_NEED = 20, WEEK_MAX = 10;   // 10 片開一隻，隱藏王要 20 片
+    const NEED = 8, HIDDEN_NEED = 20, WEEK_MAX = 10;   // 8 片開一隻，隱藏王要 20 片
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
     const MULTS = [[15, 1.3], [10, 1.2], [5, 1.1]];   // 要跟 sql/phase_s_balance.sql 的 game_mult 一致
     let lastKey = "", lastAt = 0, busy = false, openSid = null, panel = "";   // panel＝角色視窗目前展開的區塊；openSid＝目前打開角色視窗的學生
