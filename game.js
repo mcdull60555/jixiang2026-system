@@ -90,7 +90,7 @@
             page("⚔️", "怎麼打得更痛", ["上週作業完成越多，攻擊次數越多。", "上週完成率越高，越容易打中、越容易出現暴擊；太低會一直 MISS。", "等級、轉職、裝備、稱號、解鎖隱藏王，都會讓攻擊力變高。", "每週有一個「加成職業」，跟你一樣的話會打得更痛。", "全班完成率太低時，王的血量會變多，要大家一起加油！"]) +
             page("⭐", "升級和轉職", ["老師審核「已完成」就有經驗值，2 個上課日內完成還有加分。", "Lv.10 可以一轉，五個職業選一個，攻擊 +10%。", "到了 Lv.10 還沒轉職，不會升級，經驗只拿一半。"]) +
             page("🔒", "拖欠會怎樣", ["超過 2 個上課日還沒交，就算拖欠（待訂正從老師退回那天算）。", "有拖欠還是可以打王，但是<b>寶箱會鎖住</b>，補完才能領。", "已經送出、等老師審核的不算拖欠。"]) +
-            page("🎁", "寶箱", ["至少攻擊 1 次才能領。", "你打的傷害越多、上週完成率越高，碎片越多（最多 10 片，王沒倒最多 8 片）。", "每 1 片碎片同時拿到 10 P 討伐幣。", `累積寶箱 ${PRIZES.map(x => `${x[0]} 個得「${x[2]}」`).join("、")}，還有額外的 P。`, "週末打王傷害前三名，週一、二多領一個加碼寶箱：第 1 名 5 片、第 2 名 3 片、第 3 名 2 片（每片一樣送 10 P）。要先領一般寶箱。", "上週 KPI 100% 又開了寶箱，實體點數會依等級加乘（Lv.5、Lv.10、Lv.15 越來越高）。"]) +
+            page("🎁", "寶箱", ["至少攻擊 1 次才能領。", "你打的傷害越多、上週完成率越高，碎片越多（最多 10 片，王沒倒最多 8 片）。", "每 1 片碎片同時拿到 10 P 討伐幣。", `累積寶箱 ${PRIZES.map(x => `${x[0]} 個得「${x[2]}」`).join("、")}，還有額外的 P。`, "週末打王傷害前三名，週一、二多領一個加碼寶箱：第 1 名 3 片＋15 P、第 2 名 2 片＋10 P、第 3 名 1 片＋5 P。要先領一般寶箱。", "上週 KPI 100% 又開了寶箱，實體點數會依等級加乘（Lv.5、Lv.10、Lv.15 越來越高）。"]) +
             page("🛡️", "裝備（用討伐幣 P 買）", [...GEAR.map(([lv, , name, price, atk]) => `${name}：Lv.${lv} 開放，${price} P，攻擊 +${atk}%`)]) +
             page("📖", "怪物圖鑑", ["每個月有 4 隻週王，寶箱會給當月的怪物碎片。", `湊滿 ${NEED} 片，按「解鎖」就能收進圖鑑；集滿一個月的 4 隻有稱號可以領。`, "多出來的碎片，可以用轉換器變成萬用碎片，補以前月份不夠的部分。"]) +
             page("✨", "隱藏王", ["每領到一個稀有、史詩或傳說稱號，可以單人挑戰 1 次。", "按攻擊會一次打完；王會回擊，你的血歸零就結束。王的血量會保留到下次。", `打倒才掉 1～3 片碎片，湊滿 ${HIDDEN_NEED} 片解鎖，得 200 P、攻擊 +3%。`, "每打倒一次，下一隻的血量會變多。", "每個月第 5 週是全班一起打隱藏王，打倒後開寶箱可多拿 1～5 片。"]) +
@@ -322,7 +322,7 @@
                 <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
                     ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
-                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
+                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div></div>`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
         // 可一次買 1～99 個；上限同時看餘額與本週剩餘次數
@@ -359,7 +359,8 @@
             if (!w.hp) return `<p class="text-xs text-slate-500">本週的王不會出現（上週沒有派發項目）</p>`;
             const left = Math.max(w.hp - w.damage, 0), boss = monsterOf(w.weekStart);
             let foot;
-            if (w.claimed) foot = `<span class="text-emerald-600 font-bold">✅ 已領取 ${shardsOf((d.cards || []).find(c => c.week === w.weekStart))} 片碎片、${10 * shardsOf((d.cards || []).find(c => c.week === w.weekStart))} P${(h => h ? `、✨隱藏王碎片 ${h} 片` : "")(((d.cards || []).find(c => c.week === w.weekStart) || {}).hidden)}</span>`;
+            if (w.claimed) { const c = (d.cards || []).find(c => c.week === w.weekStart) || {}, base = shardsOf(c) - (c.bonus || 0);   // 加碼碎片另外顯示在下面
+                foot = `<span class="text-emerald-600 font-bold">✅ 已領取 ${base} 片碎片、${10 * base} P${c.hidden ? `、✨隱藏王碎片 ${c.hidden} 片` : ""}</span>`; }
             else if (w.canClaim && !w.win) foot = `<button type="button" data-week="${w.weekStart}" class="gameClaim bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">🎁 領取寶箱</button>`;
             else if (w.canClaim) foot = `<button type="button" data-week="${w.weekStart}" class="gameClaim bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">🎁 領取寶箱</button>`;
             else if (locked) foot = `<span class="text-rose-600 font-bold">🔒 寶箱鎖住了：先把拖欠的項目補完</span>`;
@@ -368,9 +369,9 @@
             else foot = `<span class="text-slate-500">王倒下了！</span>`;
             const rk = (real.ranks || []).find(r => r.weekStart === w.weekStart);
             const rankLine = !rk ? "" : !rk.final ? `🏅 目前第 ${rk.rank} 名（週末結束才確定名次）`
-                : rk.claimed ? `✅ 第 ${rk.rank} 名加碼寶箱已領：${rk.shards} 片碎片、${10 * rk.shards} P`
+                : rk.claimed ? `✅ 第 ${rk.rank} 名加碼寶箱已領：${rk.shards} 片碎片、${5 * rk.shards} P`
                 : locked ? `🔒 第 ${rk.rank} 名！補完拖欠項目才能領加碼寶箱`
-                : rk.canClaim ? `<button type="button" data-week="${w.weekStart}" class="gameRank w-full rounded-lg bg-amber-500 py-2 text-xs font-black text-white">🏅 第 ${rk.rank} 名：領取加碼寶箱（${rk.shards} 片）</button>`
+                : rk.canClaim ? `<button type="button" data-week="${w.weekStart}" class="gameRank w-full rounded-lg bg-amber-500 py-2 text-xs font-black text-white">🏅 第 ${rk.rank} 名：領取加碼寶箱（${rk.shards} 片、${5 * rk.shards} P）</button>`
                 : !w.claimed ? `🏅 第 ${rk.rank} 名！先領一般寶箱，再領加碼寶箱` : "";
             return `<div class="border border-slate-200 rounded-xl p-3 space-y-2">
                 <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}${bossWeek(w.weekStart).hidden ? "✨隱藏王" : "全班打王"}：${MONSTERS[boss]}</span><span class="gameHp">${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
@@ -389,7 +390,7 @@
         if (box.parentElement !== document.body) document.body.appendChild(box);
         box.className = "fixed inset-0 z-[9000] bg-slate-900/60 overflow-y-auto p-3";
         box.innerHTML = `<div class="bg-white rounded-xl p-3 sm:p-4 shadow-xl space-y-3 max-w-md mx-auto">
-            <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><span class="ml-auto text-xs font-bold text-amber-600 text-right">🎁 寶箱 ${d.trophies}<br>💰 ${coins} P</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
+            <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><button type="button" data-panel="shop" class="gameMenu ml-auto shrink-0 rounded-xl border-2 border-white bg-slate-100 px-2 py-1 text-slate-700"><span class="block text-base leading-none">🛒</span><span class="block text-[10px] font-bold">商城</span></button><span class="text-xs font-bold text-amber-600 text-right">🎁 寶箱 ${d.trophies}<br>💰 ${coins} P</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
             ${isTeacherLoggedIn ? `<div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
                 <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
@@ -681,7 +682,7 @@
         <p class="text-xs font-bold text-slate-700">🏅 打王排行<span class="font-normal text-slate-400">　${w.final ? "最終名次" : "目前名次，週日結束才確定"}・前三名多一個寶箱</span></p>
         ${(w.ranking || []).length ? w.ranking.map(r => `<div class="flex items-center gap-2 rounded-lg px-2 py-1 text-[11px] ${r.shards ? "bg-amber-50 font-bold" : ""}">
             <span class="w-6 text-center">${["🥇", "🥈", "🥉"][r.rank - 1] || r.rank}</span><span class="min-w-0 flex-1 text-slate-700">${escHtml_(r.name)}</span><span class="text-slate-500">傷害 ${r.dmg}</span>
-            <span class="w-24 text-right text-amber-700">${r.shards ? `+${r.shards} 片${r.claimed ? "（已領）" : ""}` : ""}</span></div>`).join("") : `<p class="text-[11px] text-slate-400">還沒有人出手</p>`}</div>`;
+            <span class="w-24 text-right text-amber-700">${r.shards ? `+${r.shards} 片 ${5 * r.shards} P${r.claimed ? "（已領）" : ""}` : ""}</span></div>`).join("") : `<p class="text-[11px] text-slate-400">還沒有人出手</p>`}</div>`;
 
     /* 老師端：冒險商城點數充值（收實體點數後記帳） */
     async function loadBosses() {
