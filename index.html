@@ -2952,6 +2952,7 @@ async function verifyStudentLogin() {
             window.appData = normalizeAppData(result.data);
             window._dataVersion = result.version || null;
             saveAuthState();
+            studentPing_(); // 一登入就回報上線，老師端不用等下一次定時回報
             closeModal("studentLoginModal");
             renderRoleView();
         } else if (result && result.status === "locked") {
@@ -7755,7 +7756,7 @@ function styleUserInfo_() {
 /* ==================== 老師端：右下角「正在上線的學生」 ==================== */
 (function () {
     let box = null, listEl = null, countEl = null, collapsed = false, timer = null, busy = false;
-    let online = [], receivedAt = 0, lastFetch = 0;
+    let online = [], receivedAt = 0;
     // 即時通知（Supabase Presence）：學生上線／下線時立刻更新；連不上就退回定時查詢
     let pch = null, pKey = "", pReady = false, pStatus = "未連線", present = new Set(), refreshTimer = null;
     // 名單 = 資料庫認為在線的 + 頻道裡的；頻道通知「離開」的人，馬上拿掉（約 100 秒內不讓資料庫的舊紀錄再把他加回來）
@@ -7785,7 +7786,7 @@ function styleUserInfo_() {
         box.style.cssText = "position:fixed;right:10px;bottom:10px;z-index:45;font-family:inherit;display:none;flex-direction:column;align-items:flex-end;gap:6px";
         box.innerHTML =
             '<div id="onlineList" style="display:none;min-width:190px;max-width:260px;max-height:50vh;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 10px;font-size:12px;color:#334155"></div>' +
-            '<button id="onlineBtn" type="button" style="background:#059669;color:#fff;border:0;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.2);cursor:pointer">🟢 <span id="onlineCount">0</span> 人在線<span id="onlineMode" style="font-weight:400;font-size:11px;margin-left:4px"></span></button>';
+            '<button id="onlineBtn" type="button" style="background:#059669;color:#fff;border:0;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.2);cursor:pointer">🟢 <span id="onlineCount">0</span> 人在線</button>';
         document.body.appendChild(box);
         listEl = box.querySelector("#onlineList");
         countEl = box.querySelector("#onlineCount");
@@ -7800,7 +7801,7 @@ function styleUserInfo_() {
         const extra = Math.max(0, Math.round((Date.now() - receivedAt) / 1000));
         const vis = visibleList();
         countEl.textContent = vis.length;
-        const bt = box.querySelector("#onlineBtn"); if (bt) { bt.title = "即時通知：" + (pReady ? "正常，頻道內 " + present.size + " 位學生" : pStatus); box.querySelector("#onlineMode").textContent = pReady ? "（即時 " + present.size + "）" : "（定時更新）"; }
+        const bt = box.querySelector("#onlineBtn"); if (bt) { bt.title = "即時通知：" + (pReady ? "正常，頻道內 " + present.size + " 位學生" : pStatus); }
         // 有學生在線就直接列出來；老師按按鈕可以收起來，沒人在線時不顯示清單
         const showList = vis.length > 0 && !collapsed;
         listEl.style.display = showList ? "block" : "none";
@@ -7819,7 +7820,7 @@ function styleUserInfo_() {
         busy = true;
         try {
             const r = await gasPost_("online", {});
-            if (r && r.status === "success") { online = r.list || []; receivedAt = Date.now(); lastFetch = receivedAt; }
+            if (r && r.status === "success") { online = r.list || []; receivedAt = Date.now(); }
         } catch (_) { /* 讀不到就維持上一次的畫面 */ }
         finally { busy = false; render(); }
     }
@@ -7858,10 +7859,11 @@ function styleUserInfo_() {
         build();
         poll();
         watchP(); setInterval(watchP, 3000);
-        // 即時通知正常時，每 60 秒才補查一次；沒有即時通知時維持 20 秒
-        timer = setInterval(() => { if (!pReady || Date.now() - lastFetch > 55000) poll(); }, 20000);
+        // 每 10 秒查一次：即使學生沒進到即時頻道，名單也不會慢太多
+        timer = setInterval(poll, 10000);
         setInterval(render, 30000);
         document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+        window.addEventListener("focus", poll);
     });
 })();
     </script>
