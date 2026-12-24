@@ -79,6 +79,8 @@
         document.body.style.overflow = on ? "hidden" : "";
     }
     // 頭像只顯示等級；遊戲入口「每週討伐」放在上週 KPI 卡右邊
+    // 入口按鈕提醒：碎片夠解鎖下一隻
+    const canUnlockEntry = d => (d.cards || []).reduce((n, c) => n + shardsOf(c), 0) - (d.spent || 0) >= NEED;
     function setAvatar(box, d) {
         const av = document.getElementById("studentAvatarContainer");
         const last = document.getElementById("studentKpiLastCard");
@@ -106,7 +108,7 @@
             last.after(btn);
         }
         btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
-        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || canUnlockEntry(d) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
         btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
@@ -152,7 +154,7 @@
         const into = () => Math.min(Math.round(d.xpInto / d.xpNeed * 100), 100), locked = d.overdue.length > 0;
         const own = (real.gear || []).concat(isTeacherLoggedIn ? t.gear : []);
         // 試玩多給 3000 P；試開寶箱的碎片 × 10 也算進去
-        const coins = isTeacherLoggedIn ? (real.coins || 0) + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) : (real.coins || 0);
+        const coins = isTeacherLoggedIn ? (real.coins || 0) + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) : (real.coins || 0);
         const gear = GEAR.map(([lv, key, name, price, atk]) => {
             const has = own.includes(key), open = d.level >= lv, can = !has && open && coins >= price;
             return `<div class="text-center rounded-lg border p-1 ${has ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${open || has ? "" : "opacity-40 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] font-bold text-slate-600">${name}</div><div class="text-[10px] text-rose-600">攻擊 +${atk}%</div>${has ? `<div class="text-[10px] font-bold text-emerald-600 py-0.5">✓ 已裝備</div>` : open ? `<button type="button" data-gear="${key}" data-name="${name}" data-price="${price}" ${can ? "" : "disabled"} class="gameGear w-full text-[10px] font-bold rounded-md py-0.5 ${can ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} P</button>` : `<div class="text-[10px] text-slate-500 py-0.5">Lv.${lv}・${price}P</div>`}</div>`;
@@ -160,49 +162,50 @@
         if (!JOBS.some(j => j[0] === d.job)) d.job = null;
         const jobName = (JOBS.find(j => j[0] === d.job) || [0, "見習生"])[1];
         const look = d.look || "boy", mine = true;
-        // 碎片依寶箱先後累加，滿 NEED 片開出當週的王；已經有了就開下一隻
-        const got = {}, queue = [], seen = new Set();   // queue＝打過但還沒開的隱藏王，先存碎片開它
-        let shards = 0;
+        // 圖鑑要學生自己按「解鎖」。下一隻的規則要跟資料庫 private.game_next_monster 一致
+        const got = {}, seen = new Set();
+        const unlockedNow = isTeacherLoggedIn ? t.unlocked || [] : [];   // 老師試玩解鎖的
+        (real.unlocked || []).concat(unlockedNow.map(x => x.monster)).forEach(m => got[m] = true);
+        let shards = 0, hidden, last;
         (d.cards || []).forEach(c => {
             shards += shardsOf(c);
             const b = bossWeek(c.week);
-            seen.add(b.month);
-            if (b.hidden && !got[b.boss] && !queue.includes(b.boss)) queue.push(b.boss);
-            for (;;) {
-                if (queue.length) {
-                    if (shards < HIDDEN_NEED) break;
-                    shards -= HIDDEN_NEED; got[queue.shift()] = true; continue;
-                }
-                if (shards < NEED) break;
-                const i = [b.boss, ...THEMES[b.month][2], ...[...seen].flatMap(m => THEMES[m][2])].find(x => !got[x] && !HIDDEN.includes(x));
-                if (i === undefined) break;   // 出現過的主題都收齊了，碎片先存著
-                got[i] = true; shards -= NEED;
-            }
+            seen.add(b.month); last = b;
+            if (b.hidden && hidden === undefined && !got[b.boss]) hidden = b.boss;
         });
+        shards = Math.max(shards - (real.spent || 0) - unlockedNow.reduce((n, x) => n + x.cost, 0), 0);
+        const nextMonster = hidden !== undefined ? hidden
+            : last && [...(last.hidden ? [] : [last.boss]), ...THEMES[last.month][2], ...[...seen].flatMap(m => THEMES[m][2])].find(x => !got[x]);
+        const queue = hidden === undefined ? [] : [hidden];
         const open = Object.keys(got).length, cost = queue.length ? HIDDEN_NEED : NEED;
         const shardBar = `
             <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(shards / cost, 1) * 100}%"></div></div>
             <p class="text-[10px] text-slate-500 mt-1 mb-1">${queue.length ? "✨隱藏王" : ""}碎片 ${shards}/${cost}　碎片看貢獻和完成率</p>`;
+        const canUnlock = nextMonster !== undefined && nextMonster !== null && shards >= cost;
+        const unlockBtn = canUnlock ? `<button type="button" data-monster="${nextMonster}" data-cost="${cost}" class="gameUnlock w-full rounded-xl bg-amber-500 py-2 mb-1 text-xs font-black text-white">🔓 解鎖 ${MONSTERS[nextMonster]}（${cost} 片）</button>` : "";
         // 稱號由資料庫結算（real.badges）；拿到的攻擊加成全部累加（上限 30%），掛哪個不影響。老師試玩時稱號全部開放預覽
-        const badges = real.badges || [];
+        // 成就要學生自己點「領取」才算拿到（P、稱號、攻擊）
+        const mineNow = isTeacherLoggedIn ? t.claimed || [] : [];
+        const badges = (real.badges || []).concat(mineNow);
+        const waiting = (real.unclaimed || []).concat(isTeacherLoggedIn && t.unlock ? ["week4", "a_day"].filter(k => !(real.badges || []).includes(k) && !(real.unclaimed || []).includes(k)) : []).filter(k => !mineNow.includes(k));
         const earned = TITLES.filter(x => badges.includes(x.key)).map(x => x.name);
         const titles = isTeacherLoggedIn ? TITLES.map(x => x.name) : earned;
         const chosen = isTeacherLoggedIn && t.title !== undefined ? t.title : real.title;
         const title = chosen === "" ? "" : titles.includes(chosen) ? chosen : (PRIZES.filter(p => d.trophies >= p[0]).pop() || [])[2] || "";
         const titleAtk = Math.min(TITLES.filter(x => badges.includes(x.key)).reduce((n, x) => n + x.atk, 0), 30);
-        const badgeRow = (has, name, about, gain, style) => `<div class="flex items-center gap-2 rounded-lg border p-1.5 ${has ? style : "border-slate-100 bg-white"}"><span class="text-base leading-none">${has ? "✅" : "🔒"}</span><span class="min-w-0 flex-1"><span class="block text-[11px] font-bold ${has ? "" : "text-slate-600"}">${name}</span><span class="block text-[10px] text-slate-500">${about}</span></span><span class="shrink-0 text-right text-[10px] font-bold text-slate-500">${gain}</span></div>`;
+        const badgeRow = (key, name, about, gain, style, has = badges.includes(key), can = waiting.includes(key)) => `<div class="flex items-center gap-2 rounded-lg border p-1.5 ${has ? style : can ? "border-amber-400 bg-amber-100" : "border-slate-100 bg-white"}"><span class="text-base leading-none">${has ? "✅" : can ? "🎉" : "🔒"}</span><span class="min-w-0 flex-1"><span class="block text-[11px] font-bold ${has ? "" : "text-slate-600"}">${name}</span><span class="block text-[10px] text-slate-500">${about}</span></span><span class="shrink-0 text-right text-[10px] font-bold text-slate-500">${gain}</span>${can ? `<button type="button" data-badge="${key}" class="gameBadge shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white">領取</button>` : ""}</div>`;
         const feats = `<p class="text-[11px] font-bold text-slate-600">🏆 成就　稱號攻擊 <b class="text-rose-600">+${titleAtk}%</b><span class="font-normal text-slate-400">（拿到就累加，上限 30%）</span></p>
-            ${TIERS.map(([tier, atk, style, list]) => `<details class="rounded-lg border p-1.5 ${style}" ${tier === "史詩" ? "" : "open"}><summary class="cursor-pointer text-[11px] font-bold">${tier}稱號　攻擊 +${atk}%　${list.filter(x => badges.includes(x[0])).length}/${list.length}</summary>
-                <div class="mt-1 space-y-1">${list.map(([key, name, p, about]) => badgeRow(badges.includes(key), name, about, `+${atk}%${p ? `<br><span class="text-amber-600">${p} P</span>` : ""}`, style)).join("")}</div></details>`).join("")}
+            ${TIERS.map(([tier, atk, style, list]) => `<details class="rounded-lg border p-1.5 ${style}" ${tier !== "史詩" || list.some(x => waiting.includes(x[0])) ? "open" : ""}><summary class="cursor-pointer text-[11px] font-bold">${tier}稱號　攻擊 +${atk}%　${list.filter(x => badges.includes(x[0])).length}/${list.length}</summary>
+                <div class="mt-1 space-y-1">${list.map(([key, name, p, about]) => badgeRow(key, name, about, `+${atk}%${p ? `<br><span class="text-amber-600">${p} P</span>` : ""}`, style)).join("")}</div></details>`).join("")}
             <div class="space-y-1"><p class="text-[11px] font-bold text-slate-600">一般成就　${ACHIEVEMENTS.filter(x => badges.includes(x[0])).length}/${ACHIEVEMENTS.length}</p>
-                ${ACHIEVEMENTS.map(([key, name, p, about]) => badgeRow(badges.includes(key), name, about, `<span class="text-amber-600">${p} P</span>`, "border-emerald-300 bg-emerald-50 text-emerald-700")).join("")}</div>`;
+                ${ACHIEVEMENTS.map(([key, name, p, about]) => badgeRow(key, name, about, `<span class="text-amber-600">${p} P</span>`, "border-emerald-300 bg-emerald-50 text-emerald-700")).join("")}</div>`;
         const titleBtn = (v, label) => `<button type="button" data-title="${v}" class="gameTitle rounded-lg border px-2 py-1.5 text-[11px] font-bold ${title === v ? "border-amber-400 bg-amber-100 text-amber-700" : "border-slate-200 bg-white text-slate-600"}">${label}</button>`;
         const titlePick = `<p class="text-[11px] font-bold text-slate-600">🏅 選擇稱號${isTeacherLoggedIn ? `<span class="font-normal text-slate-400">　老師試玩：全部開放預覽</span>` : ""}</p>
             <div class="flex flex-wrap gap-1">${titleBtn("", "不掛稱號")}${titles.map(n => titleBtn(n, n)).join("")}</div>`;
         const cell = i => `<div class="rounded-lg border border-slate-100 p-1 text-center">${monArt(i, "h-10 mx-auto object-contain" + (got[i] ? "" : " brightness-0 opacity-20"))}<div class="text-[10px] text-slate-500">${got[i] ? MONSTERS[i] : "？？？"}</div></div>`;
         const thisWeek = bossWeek((d.weeks || [])[0]?.weekStart || new Date().toISOString().slice(0, 10));
         const secret = HIDDEN.filter(i => got[i] || queue.includes(i) || (thisWeek.hidden && thisWeek.boss === i));
-        const book = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">怪物圖鑑　已收集 ${open} 隻</p>${shardBar}
+        const book = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">怪物圖鑑　已收集 ${open} 隻</p>${shardBar}${unlockBtn}
             ${THEMES.map(([name, award, ids], m) => {
                 const n = ids.filter(i => got[i]).length, now = m === thisWeek.month;
                 if (!now && !seen.has(m)) return "";
@@ -223,11 +226,11 @@
         const dot = d.weeks.some(w => w.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
         const hero = `<div class="rounded-xl bg-gradient-to-b from-sky-100 to-lime-100 p-2">
             <div class="grid grid-cols-[4.5rem_1fr_4.5rem] gap-2 items-center">
-                <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖", "怪物圖鑑")}${side("reward", "🎁" + dot, "寶箱獎勵")}</div>
+                <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖" + (canUnlock ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : ""), "怪物圖鑑")}${side("reward", "🎁" + dot, "寶箱獎勵")}</div>
                 <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
                     ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
-                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${side("feat", "🏆", "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
+                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div></div>`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
         const shopRow = (item, name, about, price, ok, why, picker) => `<div class="rounded-lg border border-slate-200 p-2">
@@ -283,7 +286,10 @@
                 <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
                 <button type="button" class="trialBoost bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">✨ 試升 Lv.10</button>
+                <button type="button" class="trialUnlock bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">🏆 試解鎖成就</button>
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
+            ${waiting.length ? `<button type="button" class="gameGoFeat w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🎉 有 ${waiting.length} 個成就可以領取！點我去領</button>` : ""}
+            ${canUnlock ? `<button type="button" class="gameGoBook w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🔓 碎片湊滿了！可以解鎖新怪物</button>` : ""}
             ${hero}
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into()}%"></div></div><p class="text-[10px] text-slate-500 mt-1">經驗值 ${d.xpInto} / ${d.xpNeed}${d.level >= 10 && !d.job ? `　<b class="text-rose-600">未轉職不升級，經驗只拿一半</b>` : ""}</p></div>
             <div data-sec="gear" class="space-y-2"><p class="text-[11px] font-bold text-slate-600">🪙 討伐幣 <b class="text-amber-600">${coins}</b> P　裝備攻擊 +${gearAtk(own)}%</p><div class="grid grid-cols-4 gap-1">${gear}</div><p class="text-[10px] text-slate-400">討伐幣從寶箱拿，1 片碎片＝10 P</p></div>
@@ -339,7 +345,7 @@
                 const hit = t.list[week][t.used[week] || 0];
                 if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生本週還沒有攻擊次數");
                 t.used[week] = (t.used[week] || 0) + 1;
-                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1));   // 試玩買的裝備、轉職加成也算進傷害
+                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1) * (1 + TITLES.filter(x => (t.claimed || []).includes(x.key)).reduce((a, x) => a + x.atk, 0) / 100));   // 試玩買的裝備、轉職加成也算進傷害
                 t.dmg[week] = (t.dmg[week] || 0) + n;
                 const max = raw.hpMax, now = Math.max(raw.hpNow - t.dmg[week], 0), card = el.parentElement;
                 attack(el, [Object.assign({}, hit, { n })]);
@@ -405,6 +411,26 @@
             draw(box, cls, real);
         };
         box.querySelectorAll(".gameClaim, .trialClaim").forEach(b => b.onclick = tryClaim);
+        const goBook = box.querySelector(".gameGoBook");
+        if (goBook) goBook.onclick = () => { panel = "book"; show(); box.querySelector('[data-sec="book"]').scrollIntoView({ behavior: "smooth", block: "start" }); };
+        box.querySelectorAll(".gameUnlock").forEach(b => b.onclick = async () => {
+            if (isTeacherLoggedIn) { t.unlocked = (t.unlocked || []).concat({ monster: +b.dataset.monster, cost: +b.dataset.cost }); return draw(box, cls, real); }
+            b.disabled = true;
+            const { data, error } = await sb.rpc("game_unlock", { p_class: cls });
+            if (error) { alert(error.message); b.disabled = false; return; }
+            draw(box, cls, data);
+        });
+        const goFeat = box.querySelector(".gameGoFeat");
+        if (goFeat) goFeat.onclick = () => { panel = "feat"; show(); box.querySelector('[data-sec="feat"]').scrollIntoView({ behavior: "smooth", block: "start" }); };
+        box.querySelectorAll(".gameBadge").forEach(b => b.onclick = async () => {
+            if (isTeacherLoggedIn) { t.claimed = (t.claimed || []).concat(b.dataset.badge); return draw(box, cls, real); }
+            b.disabled = true;
+            const { data, error } = await sb.rpc("game_badge_claim", { p_class: cls, p_key: b.dataset.badge });
+            if (error) { alert(error.message); b.disabled = false; return; }
+            draw(box, cls, data);
+        });
+        const unlock = box.querySelector(".trialUnlock");
+        if (unlock) unlock.onclick = () => { t.unlock = true; draw(box, cls, real); };
         const boost = box.querySelector(".trialBoost");
         if (boost) boost.onclick = () => { t.boost = true; draw(box, cls, real); };
         const reset = box.querySelector(".trialReset");
