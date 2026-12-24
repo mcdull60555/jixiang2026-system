@@ -23,6 +23,7 @@
     const HAS_ART = i => i < 52;
     // 商城商品圖示：角色變換卡＝男女角互換；轉職變更卡＝職業互換
     const itemIcon = (item, size) => {
+        if (item === "converter") return `<span class="flex shrink-0 items-center justify-center rounded-xl border-2 border-violet-200 bg-gradient-to-br from-violet-100 to-amber-100 text-3xl ${size}">🧩✨</span>`;
         const [a, b, bg] = item === "look" ? ["novice-boy", "novice-girl", "from-sky-100 to-pink-100 border-sky-200"] : ["job-sword-boy", "job-mage-girl", "from-amber-100 to-violet-100 border-amber-200"];
         const pic = n => `<img src="assets/game/${n}.png" alt="" class="h-full w-1/2 object-contain">`;
         return `<span class="relative flex shrink-0 items-center rounded-xl border-2 bg-gradient-to-br p-1 ${bg} ${size}">${pic(a)}${pic(b)}<span class="absolute -bottom-1 -right-1 rounded-full bg-white px-0.5 text-sm leading-tight shadow">🔄</span></span>`;
@@ -79,22 +80,29 @@
         document.body.style.overflow = on ? "hidden" : "";
     }
     // 頭像只顯示等級；遊戲入口「每週討伐」放在上週 KPI 卡右邊
-    // 圖鑑要學生自己按「解鎖」：算出目前收集、碎片餘額、下一隻。規則要跟資料庫 private.game_next_monster 一致
-    const unlockState = (cards, unlocked, spent) => {
-        const got = {}, seen = new Set();
-        unlocked.forEach(m => got[m] = true);
-        let shards = 0, hidden, last;
+    // 碎片分月份，學生自己按「解鎖」；多的用轉換器＋50 P 轉成萬用碎片，只能補以前月份。規則要跟資料庫 private.game_bucket 一致
+    const thisMonth = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 7) + "-01";   // 台灣時間、凌晨 5 點換日
+    const dexState = (cards, unlocks, converts, now = thisMonth()) => {
+        const got = {}, seen = new Set(), months = {};
+        unlocks.forEach(u => got[u.monster] = true);
         cards.forEach(c => {
-            shards += shardsOf(c);
-            const b = bossWeek(c.week);
-            seen.add(b.month); last = b;
-            if (b.hidden && hidden === undefined && !got[b.boss]) hidden = b.boss;
+            const m = c.week.slice(0, 7) + "-01", b = bossWeek(c.week);
+            const k = months[m] || (months[m] = { m, month: b.month, have: 0, latest: undefined, hidden: undefined });
+            seen.add(b.month);
+            k.have += shardsOf(c);
+            if (!b.hidden) k.latest = b.boss; else if (!got[b.boss]) k.hidden = b.boss;
         });
-        shards = Math.max(shards - spent, 0);
-        const next = hidden !== undefined ? hidden
-            : last && [...(last.hidden ? [] : [last.boss]), ...THEMES[last.month][2], ...[...seen].flatMap(m => THEMES[m][2])].find(x => !got[x]);
-        const cost = hidden === undefined ? NEED : HIDDEN_NEED;
-        return { got, seen, shards, hidden, next, cost, ready: next !== undefined && shards >= cost };
+        const uni = Math.max(converts.length - unlocks.reduce((n, u) => n + u.uni, 0), 0);
+        const buckets = Object.values(months).sort((a, b) => b.m.localeCompare(a.m)).map(k => {
+            const have = Math.max(k.have - unlocks.filter(u => u.bucket === k.m).reduce((n, u) => n + u.cost - u.uni, 0) - converts.filter(x => x === k.m).length, 0);
+            const next = [k.latest, ...THEMES[k.month][2]].find(x => x !== undefined && !got[x]);
+            const targets = [[k.hidden, HIDDEN_NEED], [next, NEED]].filter(x => x[0] !== undefined).map(([monster, cost]) => {
+                const fromUni = Math.max(cost - have, 0);
+                return { monster, cost, fromUni, ok: !fromUni || (k.m < now && uni >= fromUni) };
+            });
+            return { m: k.m, month: k.month, have, targets, surplus: have > 0 && (k.m < now || !targets.length) };
+        });
+        return { got, seen, uni, buckets, ready: buckets.some(b => b.targets.some(x => x.ok)) };
     };
     function setAvatar(box, d) {
         const av = document.getElementById("studentAvatarContainer");
@@ -123,7 +131,7 @@
             last.after(btn);
         }
         btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
-        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || unlockState(d.cards || [], d.unlocked || [], d.spent || 0).ready ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
         btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
@@ -157,7 +165,7 @@
 
     function draw(box, cls, real) {
         const sid = loggedInStudentId;
-        const t = trials[sid] || (trials[sid] = { look: null, job: null, cards: [], gear: [], wallet: { balance: 10000, look: 0, job: 0 } });
+        const t = trials[sid] || (trials[sid] = { look: null, job: null, cards: [], gear: [], wallet: { balance: 10000, look: 0, job: 0, converter: 0, converterWeek: 0 } });
         const d = Object.assign({}, real, { wallet: isTeacherLoggedIn ? t.wallet : real.wallet, look: t.look || real.look, job: t.job || real.job, cards: (real.cards || []).concat(t.cards), trophies: real.trophies + t.cards.length });
         const need = l => 100 * (l - 1) + 25 * (l - 1) * (l - 2);
         if (isTeacherLoggedIn && (t.boost || (t.job && !real.job && real.level >= 10))) {   // 試玩：模擬 Lv.10 與轉職後用溢出經驗升級
@@ -169,7 +177,7 @@
         const into = () => Math.min(Math.round(d.xpInto / d.xpNeed * 100), 100), locked = d.overdue.length > 0;
         const own = (real.gear || []).concat(isTeacherLoggedIn ? t.gear : []);
         // 試玩多給 3000 P；試開寶箱的碎片 × 10 也算進去
-        const coins = isTeacherLoggedIn ? (real.coins || 0) + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) : (real.coins || 0);
+        const coins = isTeacherLoggedIn ? (real.coins || 0) + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) - 50 * (t.converts || []).length : (real.coins || 0);
         const gear = GEAR.map(([lv, key, name, price, atk]) => {
             const has = own.includes(key), open = d.level >= lv, can = !has && open && coins >= price;
             return `<div class="text-center rounded-lg border p-1 ${has ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${open || has ? "" : "opacity-40 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] font-bold text-slate-600">${name}</div><div class="text-[10px] text-rose-600">攻擊 +${atk}%</div>${has ? `<div class="text-[10px] font-bold text-emerald-600 py-0.5">✓ 已裝備</div>` : open ? `<button type="button" data-gear="${key}" data-name="${name}" data-price="${price}" ${can ? "" : "disabled"} class="gameGear w-full text-[10px] font-bold rounded-md py-0.5 ${can ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} P</button>` : `<div class="text-[10px] text-slate-500 py-0.5">Lv.${lv}・${price}P</div>`}</div>`;
@@ -177,15 +185,20 @@
         if (!JOBS.some(j => j[0] === d.job)) d.job = null;
         const jobName = (JOBS.find(j => j[0] === d.job) || [0, "見習生"])[1];
         const look = d.look || "boy", mine = true;
-        const unlockedNow = isTeacherLoggedIn ? t.unlocked || [] : [];   // 老師試玩解鎖的
-        const { got, seen, shards, hidden, next: nextMonster, cost: unlockCost, ready: canUnlock } = unlockState(d.cards || [],
-            (real.unlocked || []).concat(unlockedNow.map(x => x.monster)), (real.spent || 0) + unlockedNow.reduce((n, x) => n + x.cost, 0));
-        const queue = hidden === undefined ? [] : [hidden];
-        const open = Object.keys(got).length, cost = unlockCost;
-        const shardBar = `
-            <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(shards / cost, 1) * 100}%"></div></div>
-            <p class="text-[10px] text-slate-500 mt-1 mb-1">${queue.length ? "✨隱藏王" : ""}碎片 ${shards}/${cost}　碎片看貢獻和完成率</p>`;
-        const unlockBtn = canUnlock ? `<button type="button" data-monster="${nextMonster}" data-cost="${cost}" class="gameUnlock w-full rounded-xl bg-amber-500 py-2 mb-1 text-xs font-black text-white">🔓 解鎖 ${MONSTERS[nextMonster]}（${cost} 片）</button>` : "";
+        const trialUnlocks = isTeacherLoggedIn ? t.unlocked || [] : [], trialConverts = isTeacherLoggedIn ? t.converts || [] : [];
+        const unlocks = (real.unlocks || []).concat(trialUnlocks), converts = (real.converts || []).concat(trialConverts);
+        const dex = dexState(d.cards || [], unlocks, converts), { got, seen, buckets, uni } = dex, canUnlock = dex.ready;
+        const queue = buckets.flatMap(b => b.targets.filter(x => HIDDEN.includes(x.monster)).map(x => x.monster));
+        const open = Object.keys(got).length;
+        const nConv = (isTeacherLoggedIn ? t.wallet.converter : (real.wallet || {}).converter) || 0;
+        const bucketRows = buckets.filter(b => b.targets.length || b.have).map(b => {
+            const btns = b.targets.map(x => x.ok
+                ? `<button type="button" data-month="${b.m}" data-monster="${x.monster}" data-cost="${x.cost}" data-uni="${x.fromUni}" class="gameUnlock w-full rounded-lg bg-amber-500 py-2 text-xs font-black text-white">🔓 解鎖 ${MONSTERS[x.monster]}（${x.cost} 片${x.fromUni ? `，含萬用 ${x.fromUni}` : ""}）</button>`
+                : `<div><p class="text-[10px] text-slate-500 mb-0.5">${HIDDEN.includes(x.monster) ? "✨隱藏王" : "下一隻"}　${b.have}/${x.cost}${b.m < thisMonth() ? "（不夠的可用萬用碎片補）" : ""}</p><div class="h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(b.have / x.cost, 1) * 100}%"></div></div></div>`).join("");
+            const conv = b.surplus ? `<button type="button" data-month="${b.m}" class="gameConvert w-full rounded-lg border py-1.5 text-[11px] font-bold ${nConv && coins >= 50 ? "border-violet-400 bg-violet-50 text-violet-700" : "border-slate-200 text-slate-400"}" ${nConv && coins >= 50 ? "" : "disabled"}>✨ 多的碎片轉 1 片萬用（轉換器 1 個＋50 P，持有 ${nConv} 個）</button>` : "";
+            return `<div class="rounded-lg border border-slate-200 p-2 space-y-1"><p class="text-[11px] font-bold text-slate-600">${b.month + 1}月碎片　${b.have} 片</p>${btns}${conv}</div>`;
+        }).join("");
+        const shardBar = `<div class="space-y-1 mb-1"><p class="text-[11px] font-bold text-violet-700">✨ 萬用碎片 ${uni} 片<span class="font-normal text-slate-400">　只能補以前月份的怪</span></p>${bucketRows}<p class="text-[10px] text-slate-500">碎片看貢獻和完成率；當月碎片開當月的怪，多的可到商城買轉換器轉成萬用碎片</p></div>`;
         // 稱號由資料庫結算（real.badges）；拿到的攻擊加成全部累加（上限 30%），掛哪個不影響。老師試玩時稱號全部開放預覽
         // 成就要學生自己點「領取」才算拿到（P、稱號、攻擊）
         const mineNow = isTeacherLoggedIn ? t.claimed || [] : [];
@@ -208,7 +221,7 @@
         const cell = i => `<div class="rounded-lg border border-slate-100 p-1 text-center">${monArt(i, "h-10 mx-auto object-contain" + (got[i] ? "" : " brightness-0 opacity-20"))}<div class="text-[10px] text-slate-500">${got[i] ? MONSTERS[i] : "？？？"}</div></div>`;
         const thisWeek = bossWeek((d.weeks || [])[0]?.weekStart || new Date().toISOString().slice(0, 10));
         const secret = HIDDEN.filter(i => got[i] || queue.includes(i) || (thisWeek.hidden && thisWeek.boss === i));
-        const book = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">怪物圖鑑　已收集 ${open} 隻</p>${shardBar}${unlockBtn}
+        const book = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">怪物圖鑑　已收集 ${open} 隻</p>${shardBar}
             ${THEMES.map(([name, award, ids], m) => {
                 const n = ids.filter(i => got[i]).length, now = m === thisWeek.month;
                 if (!now && !seen.has(m)) return "";
@@ -244,7 +257,8 @@
         const other = look === "boy" ? ["girl", "女生"] : ["boy", "男生"];
         const shop = `<div class="space-y-1"><p class="text-[11px] font-bold text-slate-600">🛒 商城　餘額 <b class="text-amber-600">${wal.balance}</b> 點<span class="font-normal text-slate-400">（把實體點數交給老師充值）</span></p>
             ${shopRow("look", "角色變換卡", "男女角互換，限 Lv.10 以前使用", 2000, d.level < 10, "Lv.10 之後不能換角色", useBtn("look", other[0], other[1]))}
-            ${shopRow("job", "轉職變更卡", "更換一轉職業", 5000, d.level >= 10 && !!d.job, "Lv.10 一轉之後才能使用", JOBS.filter(j => j[0] !== d.job).map(j => useBtn("job", j[0], j[1])).join(""))}</div>`;
+            ${shopRow("job", "轉職變更卡", "更換一轉職業", 5000, d.level >= 10 && !!d.job, "Lv.10 一轉之後才能使用", JOBS.filter(j => j[0] !== d.job).map(j => useBtn("job", j[0], j[1])).join(""))}
+            ${shopRow("converter", "萬用碎片轉換器", "多的碎片＋50 P 轉成萬用碎片，每週限買 5 個", 200, (wal.converterWeek || 0) < 5, "本週已買滿 5 個", "")}</div>`;
         // 老師試玩的貢獻％：這位學生（原本＋試玩）傷害 ÷ 全班目前總傷害，只顯示、不存檔
         const trialShare = (raw, cut) => {
             const all = raw.hpMax - raw.hpNow;
@@ -392,7 +406,7 @@
         box.querySelectorAll(".gameBuy").forEach(b => b.onclick = () => {
             const item = b.dataset.buy;
             if (!confirm(`花 ${b.dataset.price} 點購買「${b.dataset.name}」？${item === "look" ? "\n到 Lv.10 之後就不能用了" : ""}`)) return;
-            if (isTeacherLoggedIn) { t.wallet.balance -= +b.dataset.price; t.wallet[item]++; return draw(box, cls, real); }
+            if (isTeacherLoggedIn) { t.wallet.balance -= +b.dataset.price; t.wallet[item]++; if (item === "converter") t.wallet.converterWeek++; return draw(box, cls, real); }
             shopCall("game_shop_buy", { p_class: cls, p_item: item }, b);
         });
         box.querySelectorAll(".gameUse").forEach(b => b.onclick = () => {
@@ -417,9 +431,17 @@
         const goBook = box.querySelector(".gameGoBook");
         if (goBook) goBook.onclick = () => { panel = "book"; show(); box.querySelector('[data-sec="book"]').scrollIntoView({ behavior: "smooth", block: "start" }); };
         box.querySelectorAll(".gameUnlock").forEach(b => b.onclick = async () => {
-            if (isTeacherLoggedIn) { t.unlocked = (t.unlocked || []).concat({ monster: +b.dataset.monster, cost: +b.dataset.cost }); return draw(box, cls, real); }
+            if (isTeacherLoggedIn) { t.unlocked = (t.unlocked || []).concat({ monster: +b.dataset.monster, cost: +b.dataset.cost, uni: +b.dataset.uni, bucket: b.dataset.month }); return draw(box, cls, real); }
             b.disabled = true;
-            const { data, error } = await sb.rpc("game_unlock", { p_class: cls });
+            const { data, error } = await sb.rpc("game_unlock", { p_class: cls, p_month: b.dataset.month, p_monster: +b.dataset.monster });
+            if (error) { alert(error.message); b.disabled = false; return; }
+            draw(box, cls, data);
+        });
+        box.querySelectorAll(".gameConvert").forEach(b => b.onclick = async () => {
+            if (!confirm("用 1 個轉換器＋50 P，把 1 片碎片轉成萬用碎片？")) return;
+            if (isTeacherLoggedIn) { t.wallet.converter--; t.converts = (t.converts || []).concat(b.dataset.month); return draw(box, cls, real); }
+            b.disabled = true;
+            const { data, error } = await sb.rpc("game_convert", { p_class: cls, p_month: b.dataset.month });
             if (error) { alert(error.message); b.disabled = false; return; }
             draw(box, cls, data);
         });
@@ -516,7 +538,7 @@
                 <p class="text-[10px] text-slate-400">打錯了可以輸入負數扣回</p><div class="tuLog text-[11px] text-slate-500"></div>
             </div></div>
             <div class="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm lg:order-1 lg:flex-1"><p class="font-bold text-slate-800 text-sm mb-2">🛒 商品<span class="text-[11px] font-normal text-slate-400">（學生在角色視窗購買）</span></p>
-                <div class="grid gap-2 sm:grid-cols-2">${goods("look", "角色變換卡", "男女角互換，限 Lv.10 以前", 2000)}${goods("job", "轉職變更卡", "更換一轉職業", 5000)}</div></div>`;
+                <div class="grid gap-2 sm:grid-cols-2">${goods("look", "角色變換卡", "男女角互換，限 Lv.10 以前", 2000)}${goods("job", "轉職變更卡", "更換一轉職業", 5000)}${goods("converter", "萬用碎片轉換器", "多的碎片＋50 P → 萬用碎片，每週限 5 個", 200)}</div></div>`;
         tab.appendChild(box);
         tab.showHunt(tab.dataset.hunt || "boss");
         const who = box.querySelector(".tuWho"), amt = box.querySelector(".tuAmt"), go = box.querySelector(".tuGo");
