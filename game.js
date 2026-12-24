@@ -65,7 +65,7 @@
             ["week16", "不敗傳說", 200, "連續 16 週 100%、沒有拖欠"], ["sheet95x3", "學霸之王", 200, "連續 3 期成績單全部 95 分以上"], ["chest10", "傳說英雄", 0, "累積 10 個寶箱（另有寶箱獎勵 800 P）"]]]];
     const ACHIEVEMENTS = [["a_day", "今日全清", 5, "某一天派發的項目當天全部完成"], ["a_gear", "整裝出發", 5, "買第一件裝備"],
         ["a_50", "勤奮冒險者", 10, "累積完成 50 項"], ["a_win", "討伐成功", 10, "第一次打倒週王並領寶箱"],
-        ["a_pass", "全部過關", 15, "一期成績單全部及格"], ["a_job", "踏上職業之路", 20, "完成一轉"]];
+        ["a_pass", "全部達標", 15, "一期成績單全部達標（90 分以上）"], ["a_job", "踏上職業之路", 20, "完成一轉"]];
     const TITLES = TIERS.flatMap(([, atk, , list]) => list.map(([key, name]) => ({ key, name, atk })));
     const NEED = 8, HIDDEN_NEED = 20, WEEK_MAX = 10;   // 8 片開一隻，隱藏王要 20 片
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
