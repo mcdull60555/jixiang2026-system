@@ -203,13 +203,12 @@
         const dot = d.weeks.some(w => w.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
         const hero = `<div class="rounded-xl bg-gradient-to-b from-sky-100 to-lime-100 p-2">
             <div class="grid grid-cols-[4.5rem_1fr_4.5rem] gap-2 items-center">
-                <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖", "怪物圖鑑")}</div>
+                <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖", "怪物圖鑑")}${side("reward", "🎁" + dot, "寶箱獎勵")}</div>
                 <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
                     ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
                 <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
-            </div>
-            <div class="mx-auto w-40 mt-2">${side("reward", "🎁" + dot, "寶箱累積獎勵")}</div></div>`;
+            </div></div>`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
         const shopRow = (item, name, about, price, ok, why, picker) => `<div class="rounded-lg border border-slate-200 p-2">
             <div class="flex items-center gap-2">${itemIcon(item, "h-14 w-16")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span></span>
