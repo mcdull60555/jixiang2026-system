@@ -21,6 +21,12 @@
     const EMOJI = "🦁🧨🪙🧧🏮🍡🎆🦉🐰🐝🐌🐸🐑🐦🐳🦄🐉🍙🐢🐟🪨🦎🌋🐤🐇🥮🐱🌙🤖🪲🐶⏰🐲🦊🐋🦄🦌🦚";
     const emoji = [...new Intl.Segmenter().segment(EMOJI)].map(x => x.segment);
     const HAS_ART = i => i < 52;
+    // 商城商品圖示：角色變換卡＝男女角互換；轉職變更卡＝職業互換
+    const itemIcon = (item, size) => {
+        const [a, b, bg] = item === "look" ? ["novice-boy", "novice-girl", "from-sky-100 to-pink-100 border-sky-200"] : ["job-sword-boy", "job-mage-girl", "from-amber-100 to-violet-100 border-amber-200"];
+        const pic = n => `<img src="assets/game/${n}.png" alt="" class="h-full w-1/2 object-contain">`;
+        return `<span class="relative flex shrink-0 items-center rounded-xl border-2 bg-gradient-to-br p-1 ${bg} ${size}">${pic(a)}${pic(b)}<span class="absolute -bottom-1 -right-1 rounded-full bg-white px-0.5 text-sm leading-tight shadow">🔄</span></span>`;
+    };
     const monArt = (i, cls, box) => HAS_ART(i)
         ? `<img src="assets/game/mon-${i}.png?v=3" alt="" class="mon ${cls}">`
         : `<span class="mon inline-block leading-none ${box || "text-3xl"} ${cls.replace(/h-\d+|object-contain/g, "")}">${emoji[i - 16]}</span>`;
@@ -198,7 +204,7 @@
             <div class="mx-auto w-40 mt-2">${side("reward", "🎁" + dot, "寶箱累積獎勵")}</div></div>`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
         const shopRow = (item, name, about, price, ok, why, picker) => `<div class="rounded-lg border border-slate-200 p-2">
-            <div class="flex items-center gap-2"><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span></span>
+            <div class="flex items-center gap-2">${itemIcon(item, "h-14 w-16")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span></span>
             <button type="button" data-buy="${item}" data-name="${name}" data-price="${price}" ${ok && wal.balance >= price ? "" : "disabled"} class="gameBuy shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg ${ok && wal.balance >= price ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} 點</button></div>
             ${ok && wal[item] ? `<div class="flex flex-wrap gap-1 mt-2">${picker}</div>` : ""}</div>`;
         const useBtn = (item, v, label) => `<button type="button" data-item="${item}" data-v="${v}" data-name="${label}" class="gameUse text-[11px] font-bold px-2 py-1 rounded-md bg-indigo-600 text-white">改成${label}</button>`;
@@ -425,8 +431,9 @@
         if (old) { old.reload(); return tab.showHunt(tab.dataset.hunt || "boss"); }
         const box = document.createElement("div");
         box.id = "topupCard";
-        box.className = "bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm";
-        box.innerHTML = `<h3 class="font-bold text-slate-800 text-sm">💰 點數充值</h3>
+        box.className = "flex flex-col gap-2 lg:flex-row lg:items-start";
+        const goods = (item, name, about, price) => `<div class="flex items-center gap-3 rounded-xl border border-slate-200 p-3">${itemIcon(item, "h-20 w-24")}<div class="min-w-0"><p class="text-sm font-bold text-slate-700">${name}</p><p class="text-[11px] text-slate-500">${about}</p><p class="mt-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">${price} 點</p></div></div>`;
+        box.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm lg:order-2 lg:w-96 lg:shrink-0"><h3 class="font-bold text-slate-800 text-sm">💰 點數充值</h3>
             <div class="mt-2 space-y-2">
                 <div class="flex flex-wrap gap-2 items-center">
                     <select class="tuWho flex-1 min-w-[9rem] border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold"></select>
@@ -434,9 +441,9 @@
                     <button type="button" class="tuGo bg-indigo-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">充值</button>
                 </div>
                 <p class="text-[10px] text-slate-400">打錯了可以輸入負數扣回</p><div class="tuLog text-[11px] text-slate-500"></div>
-            </div>
-            <div class="mt-3 border-t border-slate-200 pt-2 text-[11px] text-slate-600"><p class="font-bold mb-1">🛒 商品（學生在角色視窗購買）</p>
-                <p>角色變換卡　2000 點　男女角互換，限 Lv.10 以前</p><p>轉職變更卡　5000 點　更換一轉職業</p></div>`;
+            </div></div>
+            <div class="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm lg:order-1 lg:flex-1"><p class="font-bold text-slate-800 text-sm mb-2">🛒 商品<span class="text-[11px] font-normal text-slate-400">（學生在角色視窗購買）</span></p>
+                <div class="grid gap-2 sm:grid-cols-2">${goods("look", "角色變換卡", "男女角互換，限 Lv.10 以前", 2000)}${goods("job", "轉職變更卡", "更換一轉職業", 5000)}</div></div>`;
         tab.appendChild(box);
         tab.showHunt(tab.dataset.hunt || "boss");
         const who = box.querySelector(".tuWho"), amt = box.querySelector(".tuAmt"), go = box.querySelector(".tuGo");
