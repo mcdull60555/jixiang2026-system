@@ -85,6 +85,7 @@
     const NEED = 8, HIDDEN_NEED = 20, WEEK_MAX = 10;   // 8 片開一隻，隱藏王要 20 片
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
     const MULTS = [[15, 1.3], [10, 1.2], [5, 1.1]];   // 要跟 sql/phase_s_balance.sql 的 game_mult 一致
+    const GM = "__gm";
     let lastKey = "", lastAt = 0, busy = false, openSid = null, panel = "";   // panel＝角色視窗目前展開的區塊；openSid＝目前打開角色視窗的學生
 
     // 冒險日誌：給學生看的說明書。改遊戲規則時這裡要一起改
@@ -107,7 +108,7 @@
 
     // 角色內容放在彈出視窗，點學生端頭像才打開
     function showPanel(box) {
-        const on = !!openSid && openSid === loggedInStudentId;
+        const on = !!openSid && (openSid === GM ? isTeacherLoggedIn : openSid === loggedInStudentId);
         box.classList.toggle("hidden", !on);
         document.body.style.overflow = on ? "hidden" : "";
     }
@@ -200,14 +201,14 @@
         const top = document.getElementById("topupCard");
         if (top && !isTeacherLoggedIn) top.remove();
         const box = document.getElementById("gameCard");
-        if (box && openSid && openSid !== loggedInStudentId) { openSid = null; showPanel(box); }
+        if (box && openSid && (openSid === GM ? !isTeacherLoggedIn : openSid !== loggedInStudentId)) { openSid = null; showPanel(box); }
     }, 1000);
 
     window.renderGameCard_ = async function (force) {
         const box = document.getElementById("gameCard");
         const sid = loggedInStudentId;
         if (!box) return;
-        if (!sid || busy) return;
+        if (!sid || busy || openSid === GM) return;
         const cls = currentViewClass_() || (window.appData.tasks.find(t => t.studentId === sid) || {}).classId;
         if (!cls) { setAvatar(box, null); return; }
         const key = sid + cls + window.appData.tasks.filter(t => t.studentId === sid).map(t => t.id + t.teacherStatus + t.studentChecked).join();
@@ -222,14 +223,45 @@
         draw(box, cls, data);
     };
 
-    const trials = {};   // 老師試玩紀錄：重新整理就清掉
+    const trials = {};   // 老師試玩紀錄：重新整理就清掉（GM 角色另外存在這台裝置）
+
+    /* GM 測試角色（老師端「討伐」）：資料全在這台裝置上，不寫資料庫、不影響學生。
+       新功能先用 real.gm 判斷，只讓 GM 看到；使用者確認後才拿掉判斷開放給學生 */
+    const gmFresh = () => ({ lv: 1, late: false, look: null, job: null, cards: [], gear: [], wallet: { balance: 100000, look: 0, job: 0, converter: 0, converterWeek: 0 } });
+    const gmSave = () => { try { localStorage.setItem("gmHero", JSON.stringify(trials[GM])); } catch (e) { } };
+    const gmState = t => {
+        const now = new Date(Date.now() + 3 * 36e5);   // 台灣時間、凌晨 5 點換日
+        now.setUTCDate(now.getUTCDate() - (now.getUTCDay() + 6) % 7);
+        const week = now.toISOString().slice(0, 10), lv = t.job ? t.lv : Math.min(t.lv, 10);
+        const need = l => 100 * (l - 1) + 25 * (l - 1) * (l - 2);
+        return { gm: true, level: lv, xp: need(t.lv), xpRaw: need(t.lv), xpInto: 0, xpNeed: need(lv + 1) - need(lv), trophies: 0, coins: 20000,
+            overdue: t.late ? [{ subject: "國語", title: "測試用欠項", date: week, status: "" }] : [],
+            weeks: [{ weekStart: week, hp: 100, damage: 0, hpMax: 3000, hpNow: 3000, share: 0, mine: 0, swings: 12, hits: [], attackOpen: true, claimed: false, open: false, win: false, canClaim: false, jobPct: 8 }],
+            quests: Object.keys(QUESTS).map(key => ({ weekStart: week, key, have: 1, need: 1, claimed: false, canClaim: true })),
+            gift: { shards: 2, coins: 10 }, ranks: [], penalties: [], badges: [], unclaimed: [], unlocks: [], converts: [], cards: [], gear: [], hidden: { shards: {}, fight: null, run: null, usedBadges: [] } };
+    };
+    // GM 的出手是範例數字（實際傷害由資料庫計算）
+    const gmSwings = lv => Array.from({ length: 12 }, (_, i) => {
+        const kind = i % 7 === 6 ? "miss" : i % 4 === 3 ? "crit" : "hit";
+        return { kind, n: kind === "miss" ? 0 : Math.round(50 * (1 + Math.min(lv * 0.02, 0.5)) * (kind === "crit" ? 1.8 : 1) * (0.85 + Math.random() * 0.3)) };
+    });
+    function openGm() {
+        const box = document.getElementById("gameCard");
+        if (!box || !isTeacherLoggedIn) return;
+        let saved = {};
+        try { saved = JSON.parse(localStorage.getItem("gmHero")) || {}; } catch (e) { }
+        trials[GM] = Object.assign(gmFresh(), saved);
+        panel = ""; openSid = GM;
+        draw(box, "", gmState(trials[GM]));
+    }
 
     function draw(box, cls, real) {
-        const sid = loggedInStudentId;
+        if (real.gm) { real = gmState(trials[GM] || (trials[GM] = gmFresh())); gmSave(); }
+        const sid = real.gm ? GM : loggedInStudentId;
         const t = trials[sid] || (trials[sid] = { look: null, job: null, cards: [], gear: [], wallet: { balance: 10000, look: 0, job: 0, converter: 0, converterWeek: 0 } });
         const d = Object.assign({}, real, { wallet: isTeacherLoggedIn ? t.wallet : real.wallet, look: t.look || real.look, job: t.job || real.job, cards: (real.cards || []).concat(t.cards), trophies: real.trophies + t.cards.length });
         const need = l => 100 * (l - 1) + 25 * (l - 1) * (l - 2);
-        if (isTeacherLoggedIn && (t.boost || (t.job && !real.job && real.level >= 10))) {   // 試玩：模擬 Lv.10 與轉職後用溢出經驗升級
+        if (isTeacherLoggedIn && !real.gm && (t.boost || (t.job && !real.job && real.level >= 10))) {   // 試玩：模擬 Lv.10 與轉職後用溢出經驗升級
             const xp = t.boost ? Math.max(real.xp || 0, 3400) : real.xp;
             const up = Math.floor((Math.sqrt(5625 + 100 * xp) - 75) / 50) + 1;
             d.level = d.job ? up : Math.min(up, 10);
@@ -411,9 +443,11 @@
         box.innerHTML = `<div class="bg-white rounded-xl p-3 sm:p-4 shadow-xl space-y-3 max-w-md mx-auto">
             <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><button type="button" data-panel="shop" class="gameMenu ml-auto shrink-0 rounded-xl border-2 border-white bg-slate-100 px-2 py-1 text-slate-700"><span class="block text-base leading-none">🛒</span><span class="block text-[10px] font-bold">商城</span></button><span class="text-xs font-bold text-amber-600 text-right">🎁 寶箱 ${d.trophies}<br>💰 ${coins} P</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
             ${isTeacherLoggedIn ? `<div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
-                <p class="font-bold mb-1">老師試玩：不會存檔，不影響學生</p>
+                <p class="font-bold mb-1">${real.gm ? "🛠️ GM 測試角色：只存在這台裝置，不影響學生" : "老師試玩：不會存檔，不影響學生"}</p>
+                ${real.gm ? `<p class="mb-1">等級 ${[1, 5, 10, 15, 20].map(n => `<button type="button" data-lv="${n}" class="gmLv border rounded-lg px-2 py-1 mr-1 font-bold ${t.lv === n ? "bg-indigo-600 text-white border-indigo-600" : "bg-white border-indigo-200"}">${n}</button>`).join("")}</p>
+                <button type="button" class="gmLate bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1 mb-1">${t.late ? "🔓 解除拖欠" : "🔒 模擬拖欠"}</button>` : ""}
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
-                <button type="button" class="trialBoost bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">✨ 試升 Lv.10</button>
+                ${real.gm ? "" : `<button type="button" class="trialBoost bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">✨ 試升 Lv.10</button>`}
                 <button type="button" class="trialUnlock bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">🏆 試解鎖成就</button>
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>` : ""}
             ${waiting.length ? `<button type="button" class="gameGoFeat w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🎉 有 ${waiting.length} 個成就可以領取！點我去領</button>` : ""}
@@ -439,7 +473,7 @@
                 return `🎟️ 寶箱點數加乘 <b>×${now}</b>${next ? `（Lv.${next[0]} 變 ×${next[1]}）` : "（最高）"}<br>上週 KPI 100% 並開寶箱，500 點才會加乘`;
             })()}</div>
                 ${rewards}</div></div>`;
-        setAvatar(box, d);
+        if (!real.gm) setAvatar(box, d);
         showPanel(box);
         const close = () => { openSid = null; showPanel(box); };
         const first = mine && !d.look && !d.job;   // 第一次進來：先選角色
@@ -472,7 +506,7 @@
                 t.list = t.list || {}; t.used = t.used || {}; t.dmg = t.dmg || {};
                 if (!t.list[week]) {
                     b.disabled = true;
-                    const { data, error } = await sb.rpc("game_preview_swings", { p_student_id: sid, p_class: cls, p_week: week });
+                    const { data, error } = real.gm ? { data: gmSwings(d.level) } : await sb.rpc("game_preview_swings", { p_student_id: sid, p_class: cls, p_week: week });
                     b.disabled = false;
                     if (error) return alert("讀取失敗：" + error.message);
                     t.list[week] = data;
@@ -580,7 +614,7 @@
                 if (error) { alert(error.message); hs.disabled = false; return; }
                 return redraw(data, "");
             }
-            const { data, error } = await sb.rpc("game_preview_swings", { p_student_id: sid, p_class: cls, p_week: (real.weeks || [])[0]?.weekStart });
+            const { data, error } = real.gm ? { data: gmSwings(d.level) } : await sb.rpc("game_preview_swings", { p_student_id: sid, p_class: cls, p_week: (real.weeks || [])[0]?.weekStart });
             if (error) { alert("讀取失敗：" + error.message); hs.disabled = false; return; }
             const sample = !(data && data.length);   // 這位學生本週沒次數時，用 12 下範例讓老師看效果
             const swings = sample ? Array.from({ length: 12 }, (_, i) => ({ n: 60 + i % 3 * 20, kind: i % 5 ? "hit" : "crit" })) : data;
@@ -673,6 +707,9 @@
         if (boost) boost.onclick = () => { t.boost = true; draw(box, cls, real); };
         const reset = box.querySelector(".trialReset");
         if (reset) reset.onclick = () => { delete trials[sid]; draw(box, cls, real); };
+        box.querySelectorAll(".gmLv").forEach(b => b.onclick = () => { t.lv = Number(b.dataset.lv); draw(box, cls, real); });
+        const late = box.querySelector(".gmLate");
+        if (late) late.onclick = () => { t.late = !t.late; draw(box, cls, real); };
     }
 
     // 普攻動畫：傷害數字往上飄，王被打到會晃（hits 是新到舊，播放時從舊的開始）
@@ -739,7 +776,7 @@
             const nav = document.createElement("div");
             nav.id = "huntNav";
             nav.className = "flex gap-1 mb-2";
-            nav.innerHTML = [["boss", "👹 週王血量"], ["rank", "🏅 排行榜"], ["book", "📖 怪物圖鑑"], ["shop", "🛒 商城"]].map(([k, n]) => `<button type="button" data-hunt="${k}" class="flex-1 rounded-lg py-2 text-xs font-bold">${n}</button>`).join("");
+            nav.innerHTML = [["boss", "👹 週王血量"], ["rank", "🏅 排行榜"], ["book", "📖 怪物圖鑑"], ["shop", "🛒 商城"], ["gm", "🛠️ GM"]].map(([k, n]) => `<button type="button" data-hunt="${k}" class="flex-1 rounded-lg py-2 text-xs font-bold">${n}</button>`).join("");
             const bossBox = document.createElement("div"), bookBox = document.createElement("div");
             bossBox.id = "huntBoss"; bookBox.id = "huntBook";
             const rankBox = document.createElement("div");
@@ -750,12 +787,19 @@
             const month = new Date().getMonth();
             bookBox.innerHTML = THEMES.map(([name, award, ids], m) => `<div class="rounded-xl border p-2 ${m === month ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"}"><p class="text-xs font-bold text-slate-700 mb-1">${m + 1}月 ${name}${m === month ? "（本月）" : ""}<span class="font-normal text-slate-400">　稱號：${award}</span></p><div class="grid grid-cols-4 gap-1">${ids.map(all).join("")}</div></div>`).join("")
                 + `<div class="rounded-xl border border-violet-300 bg-violet-50 p-2"><p class="text-xs font-bold text-violet-700 mb-1">✨ 隱藏王（打倒才掉碎片：稱號挑戰 1～3、第 5 週全班王 1～5，滿 20 解鎖）</p><div class="grid grid-cols-3 gap-1">${HIDDEN.map(all).join("")}</div></div>`;
-            tab.append(nav, bossBox, rankBox, bookBox);
+            const gmBox = document.createElement("div");
+            gmBox.id = "huntGm";
+            gmBox.className = "rounded-xl border border-slate-200 bg-white p-4 text-center space-y-2";
+            gmBox.innerHTML = `<p class="text-sm font-bold text-slate-700">🛠️ GM 測試角色</p><p class="text-[11px] text-slate-500">新功能或修改會先在這個角色上測試，確認後才開放給學生。<br>資料只存在這台裝置，不影響學生、排行與王血量。</p>
+                <button type="button" class="rounded-xl bg-rose-500 px-6 py-3 text-base font-black text-white">⚔️ 進入 GM 角色</button>`;
+            gmBox.querySelector("button").onclick = openGm;
+            tab.append(nav, bossBox, rankBox, bookBox, gmBox);
             const show = k => {
                 tab.dataset.hunt = k;
                 bossBox.classList.toggle("hidden", k !== "boss");
                 bookBox.classList.toggle("hidden", k !== "book");
                 rankBox.classList.toggle("hidden", k !== "rank");
+                gmBox.classList.toggle("hidden", k !== "gm");
                 document.getElementById("topupCard")?.classList.toggle("hidden", k !== "shop");
                 nav.querySelectorAll("button").forEach(b => b.className = "flex-1 rounded-lg py-2 text-xs font-bold " + (b.dataset.hunt === k ? "bg-rose-500 text-white" : "bg-white border border-slate-200 text-slate-600"));
             };
