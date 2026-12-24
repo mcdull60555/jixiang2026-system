@@ -10,6 +10,7 @@
         ["archer", "弓箭手", "遠程物理輸出，射程遠、攻速快。"]];
     // 造型（整套換裝，只改外觀、不加攻擊）：圖放 assets/game/skin-代號-boy／girl.png。目前只有 GM 看得到
     const SKINS = [["xmas", "聖誕造型", 500]];   // [代號, 名稱, 價格(討伐幣 P)]
+    const SWAP_RATE = 10, SWAP_CAP = 100;   // 點數換討伐幣：10 點 = 1 P，每週最多換 100 P，單向。目前只有 GM
     const art = (n, cls) => `<img src="assets/game/${n}.png?v=3" alt="" class="${cls}">`;
     // 0～15 原有圖；16～47 各月新王；48～53 隱藏王
     const MONSTERS = ["小青龍", "獨眼泡泡", "紅帽菇菇", "藍海章魚", "青苔石巨人", "火尾狐", "企鵝王", "魔法幽靈",
@@ -229,7 +230,7 @@
 
     /* GM 測試角色（老師端「討伐」）：依老師帳號存在 game_gm，換裝置可接續；不碰學生資料。
        新功能先用 real.gm 判斷，只讓 GM 看到；使用者確認後才拿掉判斷開放給學生 */
-    const gmFresh = () => ({ lv: 1, late: false, look: null, job: null, cards: [], gear: [], skin: null, skins: [], wallet: { balance: 100000, look: 0, job: 0, converter: 0, converterWeek: 0 } });
+    const gmFresh = () => ({ lv: 1, late: false, look: null, job: null, cards: [], gear: [], skin: null, skins: [], swapped: 0, swapWeek: "", swapUsed: 0, wallet: { balance: 100000, look: 0, job: 0, converter: 0, converterWeek: 0 } });
     let gmQueue = Promise.resolve();   // 照順序存，避免舊資料蓋掉新的
     const gmSave = () => {
         const state = JSON.parse(JSON.stringify(trials[GM]));
@@ -284,7 +285,7 @@
         // 試玩多給 3000 P；試開寶箱的碎片 × 10 也算進去
         const trialQuests = isTeacherLoggedIn ? t.quests || [] : [];
         const quests = (real.quests || []).map(q => trialQuests.includes(q.weekStart + q.key) ? Object.assign({}, q, { claimed: true, canClaim: false }) : q);
-        const coins = isTeacherLoggedIn ? (real.coins || 0) + 5 * trialQuests.length + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length - SKINS.filter(x => (t.skins || []).includes(x[0])).reduce((n, x) => n + x[2], 0) : (real.coins || 0);
+        const coins = isTeacherLoggedIn ? (real.coins || 0) + 5 * trialQuests.length + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length - SKINS.filter(x => (t.skins || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + (t.swapped || 0) : (real.coins || 0);
         const gear = GEAR.map(([lv, key, name, price, atk]) => {
             const has = own.includes(key), open = d.level >= lv, can = !has && open && coins >= price;
             return `<div class="text-center rounded-lg border p-1 ${has ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${open || has ? "" : "opacity-40 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] font-bold text-slate-600">${name}</div><div class="text-[10px] text-rose-600">攻擊 +${atk}%</div>${has ? `<div class="text-[10px] font-bold text-emerald-600 py-0.5">✓ 已裝備</div>` : open ? `<button type="button" data-gear="${key}" data-name="${name}" data-price="${price}" ${can ? "" : "disabled"} class="gameGear w-full text-[10px] font-bold rounded-md py-0.5 ${can ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} P</button>` : `<div class="text-[10px] text-slate-500 py-0.5">Lv.${lv}・${price}P</div>`}</div>`;
@@ -410,6 +411,13 @@
             ${shopRow("look", "角色變換卡", "男女角互換，限 Lv.10 以前使用", 2000, d.level < 10, "Lv.10 之後不能換角色", useBtn("look", other[0], other[1]))}
             ${shopRow("job", "轉職變更卡", "更換一轉職業", 5000, d.level >= 10 && !!d.job, "Lv.10 一轉之後才能使用", JOBS.filter(j => j[0] !== d.job).map(j => useBtn("job", j[0], j[1])).join(""))}
             ${shopRow("converter", "萬用碎片轉換器", "多的碎片＋50 P 轉成萬用碎片，每週限買 5 個", 200, (wal.converterWeek || 0) < 5, "本週已買滿 5 個", "", 5 - (wal.converterWeek || 0))}
+            ${real.gm ? (() => {
+                const used = t.swapWeek === (real.weeks[0] || {}).weekStart ? t.swapUsed : 0;
+                const max = Math.floor(Math.min(SWAP_CAP - used, wal.balance / SWAP_RATE) / 10) * 10;
+                return `<div class="rounded-lg border border-slate-200 p-2 space-y-1"><p class="text-xs font-bold text-slate-700">🔄 點數換討伐幣<span class="font-normal text-slate-400">　${SWAP_RATE} 點＝1 P，換了不能換回</span></p>
+                <p class="text-[11px] text-slate-500">本週已換 ${used} / ${SWAP_CAP} P</p>
+                ${max > 0 ? `<div class="flex items-center gap-2"><select class="gameSwapQty h-8 flex-1 rounded-lg border border-slate-200 text-sm" aria-label="兌換數量">${Array.from({ length: max / 10 }, (_, i) => (i + 1) * 10).map(n => `<option value="${n}">${n * SWAP_RATE} 點 → ${n} P</option>`).join("")}</select><button type="button" class="gameSwap shrink-0 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-bold text-white">兌換</button></div>` : `<p class="text-[11px] font-bold text-slate-400">${used >= SWAP_CAP ? "本週已換滿" : "點數不足"}</p>`}</div>`;
+            })() : ""}
             ${real.gm ? `<p class="pt-1 text-[11px] font-bold text-slate-600">👕 造型　討伐幣 <b class="text-amber-600">${coins}</b> P<span class="font-normal text-slate-400">　只改外觀，不加攻擊</span></p>
             ${SKINS.map(([k, n, price]) => { const has = (t.skins || []).includes(k); return `<div class="flex items-center gap-2 rounded-lg border border-slate-200 p-2">${art(`skin-${k}-${look}`, "h-20 w-16 shrink-0 object-contain")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[11px] font-bold text-amber-600">${price} P</span></span>${has ? `<span class="shrink-0 text-[11px] font-bold text-emerald-600">✓ 已擁有</span>` : `<button type="button" data-skinbuy="${k}" data-name="${n}" data-price="${price}" ${coins >= price ? "" : "disabled"} class="gameSkinBuy shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold ${coins >= price ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">購買 ${price} P</button>`}</div>`; }).join("")}` : ""}</div>`;
         // 老師試玩的貢獻％：這位學生（原本＋試玩）傷害 ÷ 全班目前總傷害，只顯示、不存檔
@@ -571,6 +579,12 @@
             const { data, error } = await sb.rpc("game_set_title", { p_class: cls, p_title: b.dataset.title });
             if (error) { alert(error.message); b.disabled = false; return; }
             draw(box, cls, data);
+        });
+        box.querySelectorAll(".gameSwap").forEach(b => b.onclick = () => {   // 目前只有 GM 有這個按鈕
+            const n = Number(b.parentElement.querySelector(".gameSwapQty").value), week = (real.weeks[0] || {}).weekStart;
+            if (!confirm(`花 ${n * SWAP_RATE} 點換 ${n} P？換了不能換回`)) return;
+            if (t.swapWeek !== week) { t.swapWeek = week; t.swapUsed = 0; }
+            t.swapUsed += n; t.swapped = (t.swapped || 0) + n; t.wallet.balance -= n * SWAP_RATE; draw(box, cls, real);
         });
         box.querySelectorAll(".gameSkinBuy").forEach(b => b.onclick = () => {   // 目前只有 GM 有這個按鈕
             if (!confirm(`花 ${b.dataset.price} P 購買「${b.dataset.name}」？`)) return;
