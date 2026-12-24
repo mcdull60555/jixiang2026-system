@@ -111,7 +111,7 @@
         box.classList.toggle("hidden", !on);
         document.body.style.overflow = on ? "hidden" : "";
     }
-    // 頭像只顯示等級；遊戲入口「每週討伐」放在上週 KPI 卡右邊
+    // 頭像只顯示等級；遊戲入口「每週討伐」放在兩張 KPI 卡下面（整排）
     // 碎片分月份，學生自己按「解鎖」；多的用轉換器＋50 P 轉成萬用碎片，只能補以前月份。規則要跟資料庫 private.game_bucket 一致
     const thisMonth = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 7) + "-01";   // 台灣時間、凌晨 5 點換日
     const dexState = (cards, unlocks, converts, now = thisMonth()) => {
@@ -147,11 +147,11 @@
         btn = document.createElement("button");
         btn.type = "button";
         btn.id = "gameEntry";
-        btn.className = "relative w-16 sm:w-28 rounded-xl border-2 border-rose-300 bg-gradient-to-b from-rose-500 to-orange-500 text-white shadow-sm active:scale-95";
+        btn.className = "relative col-span-2 flex items-center justify-center gap-3 py-4 rounded-xl border-2 border-rose-300 bg-gradient-to-b from-rose-500 to-orange-500 text-white shadow-sm active:scale-95";
         last.after(btn);
         return btn;
     }
-    const entryLabel = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>`;
+    const entryLabel = `<span class="text-4xl leading-none">⚔️</span><span class="text-xl font-black tracking-widest">每週討伐</span>`;
     // 資料還沒回來就先放按鈕；這時點開顯示讀取中，資料到了自動換成角色畫面
     function showEntry(box, sid) {
         const last = document.getElementById("studentKpiLastCard");
@@ -160,7 +160,6 @@
         if (old && old.dataset.sid === sid) return;
         const btn = makeEntry(last);
         btn.dataset.sid = sid;
-        btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
         btn.innerHTML = entryLabel;
         btn.onclick = () => {
             panel = ""; openSid = sid;
@@ -178,7 +177,7 @@
         let tag = document.getElementById("gameAvatarTag"), btn = document.getElementById("gameEntry");
         if (!d) {
             if (tag) tag.remove();
-            if (btn) { btn.parentElement.style.gridTemplateColumns = ""; btn.remove(); }
+            if (btn) btn.remove();
             openSid = null; showPanel(box); return;
         }
         if (av) {
@@ -193,8 +192,7 @@
         if (!last) return;
         btn = makeEntry(last);
         btn.dataset.sid = loggedInStudentId;
-        btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
-        btn.innerHTML = `${entryLabel}${d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) || (d.quests || []).some(q => q.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || hidReady((d.hidden || {}).shards || {}, dexState([], d.unlocks || [], []).got).length || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.innerHTML = `${entryLabel}${d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) || (d.quests || []).some(q => q.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || hidReady((d.hidden || {}).shards || {}, dexState([], d.unlocks || [], []).got).length || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-2 -right-1 text-2xl">🎁</span>` : ""}`;
         btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
