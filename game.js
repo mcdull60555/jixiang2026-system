@@ -14,8 +14,9 @@
     // 商城商品 [代號, 名稱, 預設價格, 單位]。老師端可改價格與上下架；目前存在 GM 紀錄的 shop，只套用到 GM
     const SHOP_ITEMS = [["look", "角色變換卡", 2000, "點"], ["job", "轉職變更卡", 5000, "點"], ["converter", "萬用碎片轉換器", 200, "點"]].concat(SKINS.map(x => [x[0], x[1], x[2], "P"]));
     const shopCfg = (shop, key) => Object.assign({ price: SHOP_ITEMS.find(x => x[0] === key)[2], on: true }, (shop || {})[key]);
-    // 造型男女兩款都展示；mine 是角色性別時，另一款變灰（只能用自己性別的）
-    const skinPair = (k, size, mine) => `<span class="flex shrink-0 gap-1">${[["boy", "男生版"], ["girl", "女生版"]].map(([g, n]) => `<span class="block rounded-lg border p-0.5 text-center ${mine === g ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${mine && mine !== g ? "opacity-40 grayscale" : ""}">${art(`skin-${k}-${g}`, size + " object-contain")}<span class="block text-[10px] text-slate-500">${n}</span></span>`).join("")}</span>`;
+    // 造型分男女版，是兩件商品（持有代號「造型-boy／girl」）：都能買，但只能穿目前性別的版本
+    const SKIN_SEX = [["boy", "男生版"], ["girl", "女生版"]];
+    const skinPair = (k, size) => `<span class="flex shrink-0 gap-1">${SKIN_SEX.map(([g, n]) => `<span class="block rounded-lg border border-slate-100 p-0.5 text-center">${art(`skin-${k}-${g}`, size + " object-contain")}<span class="block text-[10px] text-slate-500">${n}</span></span>`).join("")}</span>`;
     const art = (n, cls) => `<img src="assets/game/${n}.png?v=3" alt="" class="${cls}">`;
     // 0～15 原有圖；16～47 各月新王；48～53 隱藏王
     const MONSTERS = ["小青龍", "獨眼泡泡", "紅帽菇菇", "藍海章魚", "青苔石巨人", "火尾狐", "企鵝王", "魔法幽靈",
@@ -290,7 +291,7 @@
         // 試玩多給 3000 P；試開寶箱的碎片 × 10 也算進去
         const trialQuests = isTeacherLoggedIn ? t.quests || [] : [];
         const quests = (real.quests || []).map(q => trialQuests.includes(q.weekStart + q.key) ? Object.assign({}, q, { claimed: true, canClaim: false }) : q);
-        const coins = isTeacherLoggedIn ? (real.coins || 0) + 5 * trialQuests.length + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length - SKINS.filter(x => (t.skins || []).includes(x[0])).reduce((n, x) => n + ((t.skinPaid || {})[x[0]] ?? x[2]), 0) + (t.swapped || 0) : (real.coins || 0);
+        const coins = isTeacherLoggedIn ? (real.coins || 0) + 5 * trialQuests.length + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length - SKINS.flatMap(x => SKIN_SEX.map(([g]) => [`${x[0]}-${g}`, x[2]])).filter(([id]) => (t.skins || []).includes(id)).reduce((n, [id, price]) => n + ((t.skinPaid || {})[id] ?? price), 0) + (t.swapped || 0) : (real.coins || 0);
         const gear = GEAR.map(([lv, key, name, price, atk]) => {
             const has = own.includes(key), open = d.level >= lv, can = !has && open && coins >= price;
             return `<div class="text-center rounded-lg border p-1 ${has ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${open || has ? "" : "opacity-40 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] font-bold text-slate-600">${name}</div><div class="text-[10px] text-rose-600">攻擊 +${atk}%</div>${has ? `<div class="text-[10px] font-bold text-emerald-600 py-0.5">✓ 已裝備</div>` : open ? `<button type="button" data-gear="${key}" data-name="${name}" data-price="${price}" ${can ? "" : "disabled"} class="gameGear w-full text-[10px] font-bold rounded-md py-0.5 ${can ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} P</button>` : `<div class="text-[10px] text-slate-500 py-0.5">Lv.${lv}・${price}P</div>`}</div>`;
@@ -373,7 +374,7 @@
         const side = (k, icon, label, extra) => `<button type="button" data-panel="${k}" class="gameMenu relative w-full rounded-xl border-2 py-2 bg-white/90 border-white text-slate-700 shadow-sm ${extra || ""}"><span class="block text-xl leading-none">${icon}</span><span class="block text-[11px] font-bold mt-1">${label}</span></button>`;
         const questDot = quests.some(q => q.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
         const dot = d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
-        const mySkins = real.gm ? t.skins || [] : [];
+        const mySkins = real.gm ? SKINS.filter(x => (t.skins || []).includes(`${x[0]}-${look}`)).map(x => x[0]) : [];   // 目前性別穿得到的
         const skin = mySkins.includes(t.skin) ? t.skin : "";
         const jobArt = d.job ? `job-${d.job}-${look}` : "novice-" + look;
         const skinPick = real.gm ? `<p class="text-[11px] font-bold text-slate-600">👕 換造型<span class="font-normal text-slate-400">　只改外觀，不影響攻擊力</span></p>
@@ -427,7 +428,10 @@
                 ${max > 0 ? `<div class="flex items-center gap-2"><select class="gameSwapQty h-8 flex-1 rounded-lg border border-slate-200 text-sm" aria-label="兌換數量">${Array.from({ length: max / 10 }, (_, i) => (i + 1) * 10).map(n => `<option value="${n}">${n * SWAP_RATE} 點 → ${n} P</option>`).join("")}</select><button type="button" class="gameSwap shrink-0 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-bold text-white">兌換</button></div>` : `<p class="text-[11px] font-bold text-slate-400">${used >= SWAP_CAP ? "本週已換滿" : "點數不足"}</p>`}</div>`;
             })() : ""}
             ${real.gm ? `<p class="pt-1 text-[11px] font-bold text-slate-600">👕 造型　討伐幣 <b class="text-amber-600">${coins}</b> P<span class="font-normal text-slate-400">　只改外觀，不加攻擊</span></p>
-            ${SKINS.map(([k, n]) => { const has = (t.skins || []).includes(k), { price, on } = shopCfg(t.shop, k); if (!on && !has) return ""; return `<div class="flex items-center gap-2 rounded-lg border border-slate-200 p-2">${skinPair(k, "h-20 w-12", look)}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[11px] font-bold text-amber-600">${price} P</span><span class="block text-[10px] text-slate-500">限${look === "girl" ? "女生" : "男生"}版</span></span>${has ? `<span class="shrink-0 text-[11px] font-bold text-emerald-600">✓ 已擁有</span>` : `<button type="button" data-skinbuy="${k}" data-name="${n}" data-price="${price}" ${coins >= price ? "" : "disabled"} class="gameSkinBuy shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold ${coins >= price ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">購買 ${price} P</button>`}</div>`; }).join("")}` : ""}</div>`;
+            ${SKINS.map(([k, n]) => {
+                const { price, on } = shopCfg(t.shop, k), owned = SKIN_SEX.map(([g]) => (t.skins || []).includes(`${k}-${g}`));
+                if (!on && !owned.includes(true)) return "";
+                return `<div class="rounded-lg border border-slate-200 p-2"><p class="text-xs font-bold text-slate-700">${n}<span class="font-normal text-slate-400">　男女版分開買，只能穿目前性別的</span></p><div class="mt-1 grid grid-cols-2 gap-2">${SKIN_SEX.map(([g, label], i) => !on && !owned[i] ? "" : `<div class="rounded-lg border p-1 text-center ${g === look ? "border-amber-400 bg-amber-50" : "border-slate-100"}">${art(`skin-${k}-${g}`, "h-24 w-full object-contain")}<p class="text-[11px] font-bold text-slate-600">${label}</p>${owned[i] ? `<p class="py-1 text-[11px] font-bold text-emerald-600">✓ 已擁有${g === look ? "" : "（換性別才能穿）"}</p>` : `<button type="button" data-skinbuy="${k}-${g}" data-name="${n}（${label}）" data-price="${price}" ${coins >= price ? "" : "disabled"} class="gameSkinBuy w-full rounded-lg py-1.5 text-xs font-bold ${coins >= price ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">購買 ${price} P</button>`}</div>`).join("")}</div></div>`; }).join("")}` : ""}</div>`;
         // 老師試玩的貢獻％：這位學生（原本＋試玩）傷害 ÷ 全班目前總傷害，只顯示、不存檔
         const trialShare = (raw, cut) => {
             const all = raw.hpMax - raw.hpNow;
@@ -595,8 +599,11 @@
             t.swapUsed += n; t.swapped = (t.swapped || 0) + n; t.wallet.balance -= n * SWAP_RATE; draw(box, cls, real);
         });
         box.querySelectorAll(".gameSkinBuy").forEach(b => b.onclick = () => {   // 目前只有 GM 有這個按鈕
-            if (!confirm(`花 ${b.dataset.price} P 購買「${b.dataset.name}」？`)) return;
-            t.skinPaid = Object.assign({}, t.skinPaid, { [b.dataset.skinbuy]: Number(b.dataset.price) }); t.skins = (t.skins || []).concat(b.dataset.skinbuy); t.skin = b.dataset.skinbuy; draw(box, cls, real);
+            const id = b.dataset.skinbuy, [theme, sex] = id.split("-"), wear = sex === look;
+            if (!confirm(`花 ${b.dataset.price} P 購買「${b.dataset.name}」？${wear ? "" : "\n目前角色性別不同，要換性別後才能穿"}`)) return;
+            t.skinPaid = Object.assign({}, t.skinPaid, { [id]: Number(b.dataset.price) }); t.skins = (t.skins || []).concat(id);
+            if (wear) t.skin = theme;
+            draw(box, cls, real);
         });
         box.querySelectorAll(".gameSkin").forEach(b => b.onclick = () => { t.skin = b.dataset.skin || null; draw(box, cls, real); });
         box.querySelectorAll(".gameLook").forEach(b => b.onclick = () => {
@@ -870,7 +877,7 @@
                 <p class="text-[10px] text-slate-400">打錯了可以輸入負數扣回</p><div class="tuLog text-[11px] text-slate-500"></div>
             </div></div>
             <div class="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-sm lg:order-1 lg:flex-1"><p class="font-bold text-slate-800 text-sm mb-2">🛒 商品<span class="text-[11px] font-normal text-slate-400">（學生在角色視窗購買）</span></p>
-                <div class="grid gap-2 sm:grid-cols-2">${goods("look", "角色變換卡", "男女角互換，限 Lv.10 以前", 2000)}${goods("job", "轉職變更卡", "更換一轉職業", 5000)}${goods("converter", "萬用碎片轉換器", "多的碎片＋50 P → 萬用碎片，每週限 5 個", 200)}${SKINS.map(([k, n, price]) => `<div class="flex items-center gap-3 rounded-xl border border-slate-200 p-3">${skinPair(k, "h-20 w-12")}<div class="min-w-0"><p class="text-sm font-bold text-slate-700">${n}</p><p class="text-[11px] text-slate-500">男生只能用男生版、女生只能用女生版</p><p class="mt-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">${price} P</p><p class="text-[10px] font-bold text-indigo-600">測試中，學生還買不到</p></div></div>`).join("")}</div></div>`;
+                <div class="grid gap-2 sm:grid-cols-2">${goods("look", "角色變換卡", "男女角互換，限 Lv.10 以前", 2000)}${goods("job", "轉職變更卡", "更換一轉職業", 5000)}${goods("converter", "萬用碎片轉換器", "多的碎片＋50 P → 萬用碎片，每週限 5 個", 200)}${SKINS.map(([k, n, price]) => `<div class="flex items-center gap-3 rounded-xl border border-slate-200 p-3">${skinPair(k, "h-20 w-12")}<div class="min-w-0"><p class="text-sm font-bold text-slate-700">${n}</p><p class="text-[11px] text-slate-500">男女版分開買，只能穿目前性別的版本</p><p class="mt-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-700">每版 ${price} P</p><p class="text-[10px] font-bold text-indigo-600">測試中，學生還買不到</p></div></div>`).join("")}</div></div>`;
         const set = document.createElement("div");
         set.className = "rounded-xl border border-indigo-200 bg-indigo-50 p-3 space-y-2";
         set.innerHTML = `<p class="text-sm font-bold text-slate-800">⚙️ 商品設定<span class="text-[11px] font-normal text-indigo-600">（測試中：只套用到 GM 角色，學生價格不變）</span></p>
