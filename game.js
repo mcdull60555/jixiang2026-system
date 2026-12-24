@@ -101,7 +101,7 @@
             page("🛡️", "裝備（用討伐幣 P 買）", [...GEAR.map(([lv, , name, price, atk]) => `${name}：Lv.${lv} 開放，${price} P，攻擊 +${atk}%`)]) +
             page("📖", "怪物圖鑑", ["每個月有 4 隻週王，寶箱會給當月的怪物碎片。", `湊滿 ${NEED} 片，按「解鎖」就能收進圖鑑；集滿一個月的 4 隻有稱號可以領。`, "多出來的碎片，可以用轉換器變成萬用碎片，補以前月份不夠的部分。"]) +
             page("✨", "隱藏王", ["每領到一個稀有、史詩或傳說稱號，可以單人挑戰 1 次。", "按攻擊會一次打完；王會回擊，你的血歸零就結束。王的血量會保留到下次。", `打倒才掉 1～3 片碎片，湊滿 ${HIDDEN_NEED} 片解鎖，得 200 P、攻擊 +3%。`, "每打倒一次，下一隻的血量會變多。", "每個月第 5 週是全班一起打隱藏王，打倒後開寶箱可多拿 1～5 片。"]) +
-            page("📋", "每週任務", [...Object.values(QUESTS).map(([, name, about]) => `${name}：${about}`), "每個任務 5 P，完成後要自己按「領」。", "週一重置，上週完成沒領的可以補領到週二。", "「準時達人」看老師審核通過的時間；「今日事今日畢」看你送出審核的時間。", "被退回待訂正的，隔一個上課日內補完重新送出，一樣算。", "還沒寫完就送出、被老師改成「未完成」的，那次送出不算，每項再扣 5 P（最多扣到 0）。"]) +
+            page("📋", "每週任務", [...Object.values(QUESTS).map(([, name, about]) => `${name}：${about}`), "每個任務 5 P，完成後要自己按「領」。", "每週二早上換新任務（週一還是上週的）；週二當天，上週完成沒領的還可以補領。", "「準時達人」看老師審核通過的時間；「今日事今日畢」看你送出審核的時間。", "被退回待訂正的，隔一個上課日內補完重新送出，一樣算。", "還沒寫完就送出、被老師改成「未完成」的，那次送出不算，每項再扣 5 P（最多扣到 0）。"]) +
             page("🏆", "成就和稱號", ["達成成就後，要自己按「領取」才拿得到 P、稱號和攻擊加成。", "稱號的攻擊加成會累加，掛哪一個都一樣。"]) +
             page("🛒", "商城和實體點數", ["上週 KPI 100% 可以拿 500 點；最早完成的前三名另外加 300／200／100 點。", "有以前的作業沒補完，就不發點數。", "想在商城買東西，先把實體點數交給老師充值。", "角色第一次選好後，要換角色或職業需要用道具。"]);
     };
@@ -381,8 +381,8 @@
                     : q.canClaim ? `<button type="button" data-week="${q.weekStart}" data-key="${q.key}" class="gameQuest shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-white">領 5 P</button>`
                     : `<span class="shrink-0 text-[11px] font-bold text-slate-400">${done ? "✔" : "5 P"}</span>`}</div>`;
         };
-        const questWeek = d.weeks[0]?.weekStart;
-        const questSec = `<p class="text-[11px] font-bold text-slate-600">📋 本週任務<span class="font-normal text-slate-400">　老師審核通過才算完成；每週一重置</span></p>
+        const questWeek = quests.map(q => q.weekStart).sort().pop();   // 週二才換新，週一拿到的最新一週是上週
+        const questSec = `<p class="text-[11px] font-bold text-slate-600">📋 本週任務<span class="font-normal text-slate-400">　老師審核通過才算完成；每週二重置</span></p>
             ${quests.filter(q => q.weekStart === questWeek).map(questRow).join("")}
             ${quests.some(q => q.weekStart !== questWeek) ? `<p class="pt-1 text-[11px] font-bold text-rose-600">上週還沒領（週二以前）</p>${quests.filter(q => q.weekStart !== questWeek).map(questRow).join("")}` : ""}`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
