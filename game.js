@@ -80,7 +80,7 @@
     const QUESTS = {
         ontime: ["⏰", "準時達人", "本週有 5 項在 2 個上課日內審核通過"],
         sameday: ["📅", "今日事今日畢", "本週有 2 天，當天派的當天全部送出（被退回可隔天補完）"],
-        clear: ["🧹", "清空欠帳", "下週二前結算沒有任何拖欠（週六起可領）"]
+        clear: ["🧹", "清空欠帳", "本週項目全部完成且沒有拖欠（週六起可領，下週二截止）"]
     };
     const NEED = 8, HIDDEN_NEED = 20, WEEK_MAX = 10;   // 8 片開一隻，隱藏王要 20 片
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
@@ -337,7 +337,7 @@
         const questRow = q => {
             const [icon, name, about] = QUESTS[q.key], done = q.have >= q.need;
             return `<div class="flex items-center gap-2 rounded-lg border p-2 ${q.canClaim ? "border-amber-400 bg-amber-100" : q.claimed ? "border-emerald-300 bg-emerald-50" : "border-slate-200"}">
-                <span class="text-xl">${icon}</span><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}<span class="font-normal text-slate-400">　${q.key === "clear" ? "" : `${q.have} / ${q.need}`}</span></span><span class="block text-[10px] text-slate-500">${about}</span></span>
+                <span class="text-xl">${icon}</span><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}<span class="font-normal text-slate-400">　${q.have} / ${q.need}</span></span><span class="block text-[10px] text-slate-500">${about}</span></span>
                 ${q.claimed ? `<span class="shrink-0 text-[11px] font-bold text-emerald-600">✅ 已領</span>`
                     : q.canClaim ? `<button type="button" data-week="${q.weekStart}" data-key="${q.key}" class="gameQuest shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-white">領 5 P</button>`
                     : `<span class="shrink-0 text-[11px] font-bold text-slate-400">${done ? "✔" : "5 P"}</span>`}</div>`;
