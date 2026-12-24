@@ -589,7 +589,7 @@
         });
         box.querySelectorAll(".gameBuy").forEach(b => b.onclick = () => {
             const item = b.dataset.buy, qty = Number(b.parentElement.querySelector(".gameQty").value) || 1, total = qty * b.dataset.price;
-            if (!confirm(`花 ${total} 點購買「${b.dataset.name}」× ${qty}？${item === "look" ? "\n到 Lv.10 之後就不能用了" : ""}`)) return;
+            if (!real.gm && !confirm(`花 ${total} 點購買「${b.dataset.name}」× ${qty}？${item === "look" ? "\n到 Lv.10 之後就不能用了" : ""}`)) return;
             if (isTeacherLoggedIn) { t.wallet.balance -= total; t.wallet[item] += qty; if (item === "converter") t.wallet.converterWeek += qty; return draw(box, cls, real); }
             shopCall("game_shop_buy", { p_class: cls, p_item: item, p_qty: qty }, b);
         });
@@ -603,7 +603,7 @@
             if (confirm(`確定轉職成「${b.dataset.name}」？選了就不能改，要換得用道具喔`)) setHero(null, b.dataset.job);
         });
         box.querySelectorAll(".gameGear").forEach(b => b.onclick = () => {
-            if (!confirm(`花 ${b.dataset.price} P 購買「${b.dataset.name}」？`)) return;
+            if (!real.gm && !confirm(`花 ${b.dataset.price} P 購買「${b.dataset.name}」？`)) return;
             if (isTeacherLoggedIn) { t.gear.push(b.dataset.gear); return draw(box, cls, real); }
             shopCall("game_gear_buy", { p_class: cls, p_gear: b.dataset.gear }, b);
         });
