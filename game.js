@@ -76,6 +76,12 @@
         ["a_50", "勤奮冒險者", 10, "累積完成 50 項"], ["a_win", "討伐成功", 10, "第一次打倒週王並領寶箱"],
         ["a_pass", "全部達標", 15, "一期成績單全部達標（90 分以上）"], ["a_job", "踏上職業之路", 20, "完成一轉"]];
     const TITLES = TIERS.flatMap(([, atk, , list]) => list.map(([key, name]) => ({ key, name, atk })));
+    // 每週任務（條件在資料庫 private.game_quests，以老師審核通過時間為準）
+    const QUESTS = {
+        ontime: ["⏰", "準時達人", "本週有 5 項在 2 個上課日內審核通過"],
+        sameday: ["📅", "今日事今日畢", "本週有 2 天，當天派的當天全部審核通過"],
+        clear: ["🧹", "清空欠帳", "週末結算時沒有任何拖欠（週六起可領）"]
+    };
     const NEED = 8, HIDDEN_NEED = 20, WEEK_MAX = 10;   // 8 片開一隻，隱藏王要 20 片
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
     const MULTS = [[15, 1.3], [10, 1.2], [5, 1.1]];   // 要跟 sql/phase_s_balance.sql 的 game_mult 一致
@@ -94,6 +100,7 @@
             page("🛡️", "裝備（用討伐幣 P 買）", [...GEAR.map(([lv, , name, price, atk]) => `${name}：Lv.${lv} 開放，${price} P，攻擊 +${atk}%`)]) +
             page("📖", "怪物圖鑑", ["每個月有 4 隻週王，寶箱會給當月的怪物碎片。", `湊滿 ${NEED} 片，按「解鎖」就能收進圖鑑；集滿一個月的 4 隻有稱號可以領。`, "多出來的碎片，可以用轉換器變成萬用碎片，補以前月份不夠的部分。"]) +
             page("✨", "隱藏王", ["每領到一個稀有、史詩或傳說稱號，可以單人挑戰 1 次。", "按攻擊會一次打完；王會回擊，你的血歸零就結束。王的血量會保留到下次。", `打倒才掉 1～3 片碎片，湊滿 ${HIDDEN_NEED} 片解鎖，得 200 P、攻擊 +3%。`, "每打倒一次，下一隻的血量會變多。", "每個月第 5 週是全班一起打隱藏王，打倒後開寶箱可多拿 1～5 片。"]) +
+            page("📋", "每週任務", [...Object.values(QUESTS).map(([, name, about]) => `${name}：${about}`), "每個任務 5 P，完成後要自己按「領」。", "週一重置，上週完成沒領的可以補領到週二。", "都以老師審核通過的時間為準，寫完要早點送出。"]) +
             page("🏆", "成就和稱號", ["達成成就後，要自己按「領取」才拿得到 P、稱號和攻擊加成。", "稱號的攻擊加成會累加，掛哪一個都一樣。"]) +
             page("🛒", "商城和實體點數", ["上週 KPI 100% 可以拿 500 點；最早完成的前三名另外加 300／200／100 點。", "有以前的作業沒補完，就不發點數。", "想在商城買東西，先把實體點數交給老師充值。", "角色第一次選好後，要換角色或職業需要用道具。"]);
     };
@@ -187,7 +194,7 @@
         btn = makeEntry(last);
         btn.dataset.sid = loggedInStudentId;
         btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
-        btn.innerHTML = `${entryLabel}${d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || hidReady((d.hidden || {}).shards || {}, dexState([], d.unlocks || [], []).got).length || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.innerHTML = `${entryLabel}${d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) || (d.quests || []).some(q => q.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || hidReady((d.hidden || {}).shards || {}, dexState([], d.unlocks || [], []).got).length || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
         btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
@@ -234,7 +241,9 @@
         const into = () => Math.min(Math.round(d.xpInto / d.xpNeed * 100), 100), locked = d.overdue.length > 0;
         const own = (real.gear || []).concat(isTeacherLoggedIn ? t.gear : []);
         // 試玩多給 3000 P；試開寶箱的碎片 × 10 也算進去
-        const coins = isTeacherLoggedIn ? (real.coins || 0) + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length : (real.coins || 0);
+        const trialQuests = isTeacherLoggedIn ? t.quests || [] : [];
+        const quests = (real.quests || []).map(q => trialQuests.includes(q.weekStart + q.key) ? Object.assign({}, q, { claimed: true, canClaim: false }) : q);
+        const coins = isTeacherLoggedIn ? (real.coins || 0) + 5 * trialQuests.length + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length : (real.coins || 0);
         const gear = GEAR.map(([lv, key, name, price, atk]) => {
             const has = own.includes(key), open = d.level >= lv, can = !has && open && coins >= price;
             return `<div class="text-center rounded-lg border p-1 ${has ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${open || has ? "" : "opacity-40 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] font-bold text-slate-600">${name}</div><div class="text-[10px] text-rose-600">攻擊 +${atk}%</div>${has ? `<div class="text-[10px] font-bold text-emerald-600 py-0.5">✓ 已裝備</div>` : open ? `<button type="button" data-gear="${key}" data-name="${name}" data-price="${price}" ${can ? "" : "disabled"} class="gameGear w-full text-[10px] font-bold rounded-md py-0.5 ${can ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} P</button>` : `<div class="text-[10px] text-slate-500 py-0.5">Lv.${lv}・${price}P</div>`}</div>`;
@@ -315,6 +324,7 @@
                 <div class="space-y-1">${JOBS.map(([k, n, about]) => `<button type="button" data-job="${k}" data-name="${n}" ${can ? "" : "disabled"} class="gameJob w-full flex items-center gap-2 text-left rounded-lg border p-1.5 ${can ? "border-amber-400 bg-amber-50" : "border-slate-100 " + (d.level >= 10 ? "" : "opacity-60 grayscale")}">${art(`job-${k}-${look}`, "h-14 w-14 shrink-0 object-contain")}<span class="min-w-0"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[10px] text-slate-500">${about}</span></span></button>`).join("")}</div></div>`;
         }
         const side = (k, icon, label, extra) => `<button type="button" data-panel="${k}" class="gameMenu relative w-full rounded-xl border-2 py-2 bg-white/90 border-white text-slate-700 shadow-sm ${extra || ""}"><span class="block text-xl leading-none">${icon}</span><span class="block text-[11px] font-bold mt-1">${label}</span></button>`;
+        const questDot = quests.some(q => q.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
         const dot = d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
         const hero = `<div class="rounded-xl bg-gradient-to-b from-sky-100 to-lime-100 p-2">
             <div class="grid grid-cols-[4.5rem_1fr_4.5rem] gap-2 items-center">
@@ -322,8 +332,20 @@
                 <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
                     ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
-                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
+                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("quest", "📋" + questDot, "週任務")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div></div>`;
+        const questRow = q => {
+            const [icon, name, about] = QUESTS[q.key], done = q.have >= q.need;
+            return `<div class="flex items-center gap-2 rounded-lg border p-2 ${q.canClaim ? "border-amber-400 bg-amber-100" : q.claimed ? "border-emerald-300 bg-emerald-50" : "border-slate-200"}">
+                <span class="text-xl">${icon}</span><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}<span class="font-normal text-slate-400">　${q.key === "clear" ? "" : `${q.have} / ${q.need}`}</span></span><span class="block text-[10px] text-slate-500">${about}</span></span>
+                ${q.claimed ? `<span class="shrink-0 text-[11px] font-bold text-emerald-600">✅ 已領</span>`
+                    : q.canClaim ? `<button type="button" data-week="${q.weekStart}" data-key="${q.key}" class="gameQuest shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-white">領 5 P</button>`
+                    : `<span class="shrink-0 text-[11px] font-bold text-slate-400">${done ? "✔" : "5 P"}</span>`}</div>`;
+        };
+        const questWeek = d.weeks[0]?.weekStart;
+        const questSec = `<p class="text-[11px] font-bold text-slate-600">📋 本週任務<span class="font-normal text-slate-400">　老師審核通過才算；每週一重置</span></p>
+            ${quests.filter(q => q.weekStart === questWeek).map(questRow).join("")}
+            ${quests.some(q => q.weekStart !== questWeek) ? `<p class="pt-1 text-[11px] font-bold text-rose-600">上週還沒領（週二以前）</p>${quests.filter(q => q.weekStart !== questWeek).map(questRow).join("")}` : ""}`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
         // 可一次買 1～99 個；上限同時看餘額與本週剩餘次數
         const shopRow = (item, name, about, price, ok, why, picker, left = 99) => {
@@ -407,6 +429,7 @@
             ${d.level >= 10 && !d.job ? `<div data-sec="job">${pick}</div>` : ""}
             <div data-sec="boss" class="space-y-2">${list}${weeks}</div>
             <div data-sec="shop">${shop}</div>
+            <div data-sec="quest" class="space-y-1">${questSec}</div>
             <div data-sec="guide" class="space-y-2">${guideHtml()}</div>
             <div data-sec="title" class="space-y-2">${titlePick}</div>
             <div data-sec="feat" class="space-y-2">${feats}</div>
@@ -504,6 +527,11 @@
             if (error) { alert(error.message); btn.disabled = false; return; }
             draw(box, cls, data);
         };
+        box.querySelectorAll(".gameQuest").forEach(b => b.onclick = () => {
+            if (!isTeacherLoggedIn) return shopCall("game_quest_claim", { p_class: cls, p_week: b.dataset.week, p_key: b.dataset.key }, b);
+            (t.quests || (t.quests = [])).push(b.dataset.week + b.dataset.key);   // 試玩不存檔
+            draw(box, cls, real);
+        });
         box.querySelectorAll(".gameRank").forEach(b => b.onclick = () => shopCall("game_rank_claim", { p_class: cls, p_week: b.dataset.week }, b));
         box.querySelectorAll(".gameQty").forEach(input => {
             const row = input.parentElement, buy = row.querySelector(".gameBuy");
