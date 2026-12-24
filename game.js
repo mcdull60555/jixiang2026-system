@@ -55,6 +55,18 @@
     const monsterOf = week => bossWeek(week).boss;
     const PRIZES = [[3, "prize-star", "見習勇者", "星星徽章"], [6, "prize-mask", "怪物獵人", "神祕面具"], [10, "prize-cape", "傳說英雄", "黃金披風"]];
     const chestCoins = n => (n >= 3 ? 200 : 0) + (n >= 6 ? 400 : 0) + (n >= 10 ? 800 : 0);   // 要跟資料庫 private.game_coins 一致
+    // 成就（要跟資料庫 private.game_badge_list 一致）：[key, 名稱, 稱號攻擊%, P, 條件]
+    const TIERS = [["稀有", 1, "border-sky-300 bg-sky-50 text-sky-700", [
+            ["week4", "守時達人", 50, "連續 4 週完成率 100%"], ["chest3", "見習勇者", 0, "累積 3 個寶箱（另有寶箱獎勵 200 P）"]]],
+        ["史詩", 2, "border-violet-300 bg-violet-50 text-violet-700", [
+            ["week8", "鐵人意志", 100, "連續 8 週完成率 100%"], ["sheet95", "全科制霸", 100, "同一期成績單全部 95 分以上"], ["chest6", "怪物獵人", 0, "累積 6 個寶箱（另有寶箱獎勵 400 P）"],
+            ...THEMES.map((th, m) => ["m" + m, th[1], 100, `集滿 ${m + 1}月圖鑑 4 隻`])]],
+        ["傳說", 4, "border-amber-400 bg-amber-50 text-amber-700", [
+            ["week16", "不敗傳說", 200, "連續 16 週 100%、沒有拖欠"], ["sheet95x3", "學霸之王", 200, "連續 3 期成績單全部 95 分以上"], ["chest10", "傳說英雄", 0, "累積 10 個寶箱（另有寶箱獎勵 800 P）"]]]];
+    const ACHIEVEMENTS = [["a_day", "今日全清", 5, "某一天派發的項目當天全部完成"], ["a_gear", "整裝出發", 5, "買第一件裝備"],
+        ["a_50", "勤奮冒險者", 10, "累積完成 50 項"], ["a_win", "討伐成功", 10, "第一次打倒週王並領寶箱"],
+        ["a_pass", "全部過關", 15, "一期成績單全部及格"], ["a_job", "踏上職業之路", 20, "完成一轉"]];
+    const TITLES = TIERS.flatMap(([, atk, , list]) => list.map(([key, name]) => ({ key, name, atk })));
     const NEED = 8, HIDDEN_NEED = 20, WEEK_MAX = 10;   // 8 片開一隻，隱藏王要 20 片
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
     const MULTS = [[15, 1.3], [10, 1.2], [5, 1.1]];   // 要跟 sql/phase_s_balance.sql 的 game_mult 一致
@@ -171,11 +183,19 @@
         const shardBar = `
             <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(shards / cost, 1) * 100}%"></div></div>
             <p class="text-[10px] text-slate-500 mt-1 mb-1">${queue.length ? "✨隱藏王" : ""}碎片 ${shards}/${cost}　碎片看貢獻和完成率</p>`;
-        // 稱號：集滿某月 4 隻＋寶箱累積；沒選過掛最高的寶箱稱號，選 '' 就不掛。老師試玩時全部開放預覽
-        const earned = THEMES.filter(th => th[2].every(i => got[i])).map(th => th[1]).concat(PRIZES.filter(p => d.trophies >= p[0]).map(p => p[2]));
-        const titles = isTeacherLoggedIn ? THEMES.map(th => th[1]).concat(PRIZES.map(p => p[2])) : earned;
+        // 稱號由資料庫結算（real.badges）；拿到的攻擊加成全部累加（上限 30%），掛哪個不影響。老師試玩時稱號全部開放預覽
+        const badges = real.badges || [];
+        const earned = TITLES.filter(x => badges.includes(x.key)).map(x => x.name);
+        const titles = isTeacherLoggedIn ? TITLES.map(x => x.name) : earned;
         const chosen = isTeacherLoggedIn && t.title !== undefined ? t.title : real.title;
         const title = chosen === "" ? "" : titles.includes(chosen) ? chosen : (PRIZES.filter(p => d.trophies >= p[0]).pop() || [])[2] || "";
+        const titleAtk = Math.min(TITLES.filter(x => badges.includes(x.key)).reduce((n, x) => n + x.atk, 0), 30);
+        const badgeRow = (has, name, about, gain, style) => `<div class="flex items-center gap-2 rounded-lg border p-1.5 ${has ? style : "border-slate-100 bg-white"}"><span class="text-base leading-none">${has ? "✅" : "🔒"}</span><span class="min-w-0 flex-1"><span class="block text-[11px] font-bold ${has ? "" : "text-slate-600"}">${name}</span><span class="block text-[10px] text-slate-500">${about}</span></span><span class="shrink-0 text-right text-[10px] font-bold text-slate-500">${gain}</span></div>`;
+        const feats = `<p class="text-[11px] font-bold text-slate-600">🏆 成就　稱號攻擊 <b class="text-rose-600">+${titleAtk}%</b><span class="font-normal text-slate-400">（拿到就累加，上限 30%）</span></p>
+            ${TIERS.map(([tier, atk, style, list]) => `<details class="rounded-lg border p-1.5 ${style}" ${tier === "史詩" ? "" : "open"}><summary class="cursor-pointer text-[11px] font-bold">${tier}稱號　攻擊 +${atk}%　${list.filter(x => badges.includes(x[0])).length}/${list.length}</summary>
+                <div class="mt-1 space-y-1">${list.map(([key, name, p, about]) => badgeRow(badges.includes(key), name, about, `+${atk}%${p ? `<br><span class="text-amber-600">${p} P</span>` : ""}`, style)).join("")}</div></details>`).join("")}
+            <div class="space-y-1"><p class="text-[11px] font-bold text-slate-600">一般成就　${ACHIEVEMENTS.filter(x => badges.includes(x[0])).length}/${ACHIEVEMENTS.length}</p>
+                ${ACHIEVEMENTS.map(([key, name, p, about]) => badgeRow(badges.includes(key), name, about, `<span class="text-amber-600">${p} P</span>`, "border-emerald-300 bg-emerald-50 text-emerald-700")).join("")}</div>`;
         const titleBtn = (v, label) => `<button type="button" data-title="${v}" class="gameTitle rounded-lg border px-2 py-1.5 text-[11px] font-bold ${title === v ? "border-amber-400 bg-amber-100 text-amber-700" : "border-slate-200 bg-white text-slate-600"}">${label}</button>`;
         const titlePick = `<p class="text-[11px] font-bold text-slate-600">🏅 選擇稱號${isTeacherLoggedIn ? `<span class="font-normal text-slate-400">　老師試玩：全部開放預覽</span>` : ""}</p>
             <div class="flex flex-wrap gap-1">${titleBtn("", "不掛稱號")}${titles.map(n => titleBtn(n, n)).join("")}</div>`;
@@ -207,7 +227,7 @@
                 <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
                     ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
-                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
+                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${side("feat", "🏆", "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div></div>`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
         const shopRow = (item, name, about, price, ok, why, picker) => `<div class="rounded-lg border border-slate-200 p-2">
@@ -271,6 +291,7 @@
             <div data-sec="boss" class="space-y-2">${list}${weeks}</div>
             <div data-sec="shop">${shop}</div>
             <div data-sec="title" class="space-y-2">${titlePick}</div>
+            <div data-sec="feat" class="space-y-2">${feats}</div>
             <div data-sec="book" class="space-y-3">${book}</div>
             <div data-sec="reward" class="space-y-2"><div class="rounded-lg bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-700">${(() => {
                 const now = (MULTS.find(m => d.level >= m[0]) || [1, 1])[1], next = [...MULTS].reverse().find(m => d.level < m[0]);
