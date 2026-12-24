@@ -110,6 +110,10 @@
         });
         return { got, seen, uni, buckets, ready: buckets.some(b => b.targets.some(x => x.ok)) };
     };
+    // 稱號挑戰隱藏王：規則要跟資料庫 game_hidden_start／attack 一致（血量 2000、回擊 35%、每次 15～30）
+    const HID_HP = 2000, BACK_RATE = 0.35;
+    const titleTickets = (badges, used) => TITLES.map(x => x.key).filter(k => badges.includes(k) && !used.includes(k));
+    const hidShards = (dmg, hp) => Math.floor(20 * Math.min(dmg, hp) / hp);
     function setAvatar(box, d) {
         const av = document.getElementById("studentAvatarContainer");
         const last = document.getElementById("studentKpiLastCard");
@@ -137,7 +141,7 @@
             last.after(btn);
         }
         btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
-        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
         btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
@@ -215,6 +219,25 @@
         const chosen = isTeacherLoggedIn && t.title !== undefined ? t.title : real.title;
         const title = chosen === "" ? "" : titles.includes(chosen) ? chosen : (PRIZES.filter(p => d.trophies >= p[0]).pop() || [])[2] || "";
         const titleAtk = Math.min(TITLES.filter(x => badges.includes(x.key)).reduce((n, x) => n + x.atk, 0), 30);
+        const hid = (isTeacherLoggedIn && t.hidden) || real.hidden || { fight: null, run: null, usedBadges: [] };
+        const tickets = titleTickets(badges, hid.usedBadges), fight = hid.fight && !got[hid.fight.monster] ? hid.fight : null;
+        const run = hid.run && !hid.run.ended ? hid.run : null, won = fight && fight.dmg >= fight.hp;
+        const showHidden = tickets.length || run || won || (hid.run && t.hidMsg);
+        const bar = (v, max, color) => `<div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${color}" style="width:${Math.max(v / max * 100, 0)}%"></div></div>`;
+        const hidBoss = hid.fight ? hid.fight.monster : null;
+        const hidSec = `<div class="rounded-xl border-2 border-violet-300 bg-violet-50 p-3 space-y-2">
+            <p class="text-xs font-black text-violet-700">✨ 隱藏王挑戰<span class="font-normal text-slate-500">　剩 ${tickets.length} 次挑戰機會</span></p>
+            ${hidBoss !== null ? `<div class="flex justify-between text-[11px] font-bold text-slate-700"><span>${MONSTERS[hidBoss]}</span><span>HP ${Math.max(hid.fight.hp - hid.fight.dmg, 0)} / ${hid.fight.hp}</span></div>
+                <div class="gameHidden relative h-28 flex items-end justify-center">${monArt(hidBoss, "h-24 object-contain" + (won ? " grayscale opacity-50" : ""), "text-6xl")}</div>
+                ${bar(hid.fight.hp - hid.fight.dmg, hid.fight.hp, "bg-violet-600")}
+                <p class="text-[11px] text-slate-600">隱藏王碎片 <b class="text-violet-700">${hidShards(hid.fight.dmg, hid.fight.hp)} / 20</b><span class="text-slate-400">　打掉多少血就拿多少</span></p>` : `<p class="text-center text-4xl">❓</p>`}
+            ${run ? `<div><p class="text-[11px] font-bold text-emerald-700 mb-0.5">❤️ 你的血量 ${run.myHp} / ${run.maxHp}</p>${bar(run.myHp, run.maxHp, "bg-emerald-500")}</div>` : ""}
+            ${t.hidMsg ? `<p class="text-center text-xs font-bold text-slate-700">${t.hidMsg}</p>` : ""}
+            ${won ? `<button type="button" class="hidUnlock w-full rounded-xl bg-amber-500 py-3 text-sm font-black text-white">🔓 解鎖 ${MONSTERS[fight.monster]}</button>`
+                : run ? `<button type="button" class="hidAttack w-full rounded-xl bg-violet-600 py-3 text-base font-black text-white active:scale-95">⚔️ 攻擊！（剩 ${run.total - run.used} 次）</button>`
+                : tickets.length ? `<button type="button" data-badge="${tickets[0]}" class="hidStart w-full rounded-xl bg-violet-600 py-3 text-sm font-black text-white">✨ 開戰（${fight ? "接續上次" : "隨機出現一隻"}）</button>
+                    <p class="text-[10px] text-slate-500">攻擊次數看本週完成的項目；王會回擊，血歸零就結束，王的血量會保留到下次。</p>`
+                : `<p class="text-center text-[11px] text-slate-500">再領一個稱號就能繼續挑戰</p>`}</div>`;
         const badgeRow = (key, name, about, gain, style, has = badges.includes(key), can = waiting.includes(key)) => `<div class="flex items-center gap-2 rounded-lg border p-1.5 ${has ? style : can ? "border-amber-400 bg-amber-100" : "border-slate-100 bg-white"}"><span class="text-base leading-none">${has ? "✅" : can ? "🎉" : "🔒"}</span><span class="min-w-0 flex-1"><span class="block text-[11px] font-bold ${has ? "" : "text-slate-600"}">${name}</span><span class="block text-[10px] text-slate-500">${about}</span></span><span class="shrink-0 text-right text-[10px] font-bold text-slate-500">${gain}</span>${can ? `<button type="button" data-badge="${key}" class="gameBadge shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white">領取</button>` : ""}</div>`;
         const feats = `<p class="text-[11px] font-bold text-slate-600">🏆 成就　稱號攻擊 <b class="text-rose-600">+${titleAtk}%</b><span class="font-normal text-slate-400">（拿到就累加，上限 30%）</span></p>
             ${TIERS.map(([tier, atk, style, list]) => `<details class="rounded-lg border p-1.5 ${style}" ${tier !== "史詩" || list.some(x => waiting.includes(x[0])) ? "open" : ""}><summary class="cursor-pointer text-[11px] font-bold">${tier}稱號　攻擊 +${atk}%　${list.filter(x => badges.includes(x[0])).length}/${list.length}</summary>
@@ -312,6 +335,7 @@
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
             ${waiting.length ? `<button type="button" class="gameGoFeat w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🎉 有 ${waiting.length} 個成就可以領取！點我去領</button>` : ""}
             ${canUnlock ? `<button type="button" class="gameGoBook w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🔓 碎片湊滿了！可以解鎖新怪物</button>` : ""}
+            ${showHidden ? `<button type="button" class="gameGoHidden w-full rounded-xl border-2 border-violet-400 bg-violet-100 py-2 text-xs font-black text-violet-700">✨ 隱藏王挑戰${run ? "進行中" : won ? "勝利！去解鎖" : tickets.length ? "開啟了！" : ""}</button>` : ""}
             ${hero}
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into()}%"></div></div><p class="text-[10px] text-slate-500 mt-1">經驗值 ${d.xpInto} / ${d.xpNeed}${d.level >= 10 && !d.job ? `　<b class="text-rose-600">未轉職不升級，經驗只拿一半</b>` : ""}</p></div>
             <div data-sec="gear" class="space-y-2"><p class="text-[11px] font-bold text-slate-600">🪙 討伐幣 <b class="text-amber-600">${coins}</b> P　裝備攻擊 +${gearAtk(own)}%</p><div class="grid grid-cols-4 gap-1">${gear}</div><p class="text-[10px] text-slate-400">討伐幣從寶箱拿，1 片碎片＝10 P</p></div>
@@ -320,6 +344,7 @@
             <div data-sec="shop">${shop}</div>
             <div data-sec="title" class="space-y-2">${titlePick}</div>
             <div data-sec="feat" class="space-y-2">${feats}</div>
+            <div data-sec="hidden">${showHidden ? hidSec : ""}</div>
             <div data-sec="book" class="space-y-3">${book}</div>
             <div data-sec="reward" class="space-y-2"><div class="rounded-lg bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-700">${(() => {
                 const now = (MULTS.find(m => d.level >= m[0]) || [1, 1])[1], next = [...MULTS].reverse().find(m => d.level < m[0]);
@@ -433,6 +458,58 @@
             draw(box, cls, real);
         };
         box.querySelectorAll(".gameClaim, .trialClaim").forEach(b => b.onclick = tryClaim);
+        const openHidden = () => { panel = "hidden"; show(); box.querySelector('[data-sec="hidden"]').scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+        const goHidden = box.querySelector(".gameGoHidden");
+        if (goHidden) goHidden.onclick = openHidden;
+        const redraw = (data, msg, hit) => {
+            t.hidMsg = msg; panel = "hidden"; draw(box, cls, data);
+            const el = box.querySelector(".gameHidden");
+            if (hit && el) attack(el, [hit]);
+        };
+        const hitMsg = h => `你造成 ${h.n} 傷害${h.kind === "crit" ? "（暴擊！）" : h.kind === "miss" ? "（MISS）" : ""}${h.back ? `　<span class="text-rose-600">王回擊 -${h.back}</span>` : ""}`;
+        const endMsg = run => run.ended ? (run.myHp <= 0 ? "　💥 你被打倒了！" : "　本次挑戰結束") : "";
+        const hs = box.querySelector(".hidStart");
+        if (hs) hs.onclick = async () => {
+            hs.disabled = true;
+            if (!isTeacherLoggedIn) {
+                const { data, error } = await sb.rpc("game_hidden_start", { p_class: cls, p_badge: hs.dataset.badge });
+                if (error) { alert(error.message); hs.disabled = false; return; }
+                return redraw(data, "");
+            }
+            const { data, error } = await sb.rpc("game_preview_swings", { p_student_id: sid, p_class: cls, p_week: (real.weeks || [])[0]?.weekStart });
+            if (error) { alert("讀取失敗：" + error.message); hs.disabled = false; return; }
+            const sample = !(data && data.length);   // 這位學生本週沒次數時，用 12 下範例讓老師看效果
+            const swings = sample ? Array.from({ length: 12 }, (_, i) => ({ n: 60 + i % 3 * 20, kind: i % 5 ? "hit" : "crit" })) : data;
+            const free = HIDDEN.filter(i => !got[i]);
+            if (!fight && !free.length) return alert("隱藏王已經全部收集了");
+            const f = fight || { monster: free[Math.floor(Math.random() * free.length)], hp: HID_HP, dmg: 0 };
+            const max = 100 + 2 * d.level;
+            t.hidden = { fight: Object.assign({}, f), usedBadges: hid.usedBadges.concat(hs.dataset.badge), run: { used: 0, total: swings.length, myHp: max, maxHp: max, ended: false, swings } };
+            redraw(real, sample ? "本週沒有攻擊次數，這裡用範例次數試玩" : "");
+        };
+        const ha = box.querySelector(".hidAttack");
+        if (ha) ha.onclick = async () => {
+            ha.disabled = true;
+            if (!isTeacherLoggedIn) {
+                const { data, error } = await sb.rpc("game_hidden_attack", { p_class: cls });
+                if (error) { alert(error.message); ha.disabled = false; return; }
+                return redraw(data, hitMsg(data.lastHit) + endMsg(data.hidden.run), data.lastHit);
+            }
+            const r = t.hidden.run, f = t.hidden.fight, hit = Object.assign({}, r.swings[r.used]);
+            f.dmg = Math.min(f.dmg + Number(hit.n), f.hp);
+            hit.back = f.dmg < f.hp && Math.random() < BACK_RATE ? 15 + Math.floor(Math.random() * 16) : 0;
+            r.used++; r.myHp = Math.max(r.myHp - hit.back, 0);
+            r.ended = f.dmg >= f.hp || r.myHp <= 0 || r.used >= r.total;
+            redraw(real, hitMsg(hit) + endMsg(r), hit);
+        };
+        const hu = box.querySelector(".hidUnlock");
+        if (hu) hu.onclick = async () => {
+            hu.disabled = true;
+            if (isTeacherLoggedIn) { t.unlocked = (t.unlocked || []).concat({ monster: fight.monster, cost: 20, uni: 0, bucket: "1900-01-01" }); t.hidMsg = ""; panel = "book"; return draw(box, cls, real); }
+            const { data, error } = await sb.rpc("game_hidden_unlock", { p_class: cls });
+            if (error) { alert(error.message); hu.disabled = false; return; }
+            t.hidMsg = ""; panel = "book"; draw(box, cls, data);
+        };
         const goBook = box.querySelector(".gameGoBook");
         if (goBook) goBook.onclick = () => { panel = "book"; show(); box.querySelector('[data-sec="book"]').scrollIntoView({ behavior: "smooth", block: "start" }); };
         box.querySelectorAll(".gameUnlock").forEach(b => b.onclick = async () => {
