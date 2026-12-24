@@ -240,7 +240,7 @@
             ${ready.map(i => `<button type="button" data-monster="${i}" class="hidUnlock w-full rounded-xl bg-amber-500 py-3 text-sm font-black text-white">🔓 解鎖 ${MONSTERS[i]}（+200 P、攻擊 +3%）</button>`).join("")}
             ${run ? `<button type="button" class="hidAttack w-full rounded-xl bg-violet-600 py-3 text-base font-black text-white active:scale-95">⚔️ 攻擊！（剩 ${run.total - run.used} 次）</button>`
                 : tickets.length ? `<button type="button" data-badge="${tickets[0]}" class="hidStart w-full rounded-xl bg-violet-600 py-3 text-sm font-black text-white">✨ 開戰（${live ? "接續上次" : "出現一隻隱藏王"}）</button>
-                    <p class="text-[10px] text-slate-500">攻擊次數看本週完成的項目；王會回擊，血歸零就結束，王的血量會保留到下次。</p>`
+                    <p class="text-[10px] text-slate-500">攻擊次數看上週完成的項目；王會回擊，血歸零就結束，王的血量會保留到下次。</p>`
                 : `<p class="text-center text-[11px] text-slate-500">再領一個稱號就能繼續挑戰</p>`}</div>`;
         const badgeRow = (key, name, about, gain, style, has = badges.includes(key), can = waiting.includes(key)) => `<div class="flex items-center gap-2 rounded-lg border p-1.5 ${has ? style : can ? "border-amber-400 bg-amber-100" : "border-slate-100 bg-white"}"><span class="text-base leading-none">${has ? "✅" : can ? "🎉" : "🔒"}</span><span class="min-w-0 flex-1"><span class="block text-[11px] font-bold ${has ? "" : "text-slate-600"}">${name}</span><span class="block text-[10px] text-slate-500">${about}</span></span><span class="shrink-0 text-right text-[10px] font-bold text-slate-500">${gain}</span>${can ? `<button type="button" data-badge="${key}" class="gameBadge shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white">領取</button>` : ""}</div>`;
         const feats = `<p class="text-[11px] font-bold text-slate-600">🏆 成就　稱號攻擊 <b class="text-rose-600">+${titleAtk}%</b><span class="font-normal text-slate-400">（拿到就累加，上限 30%）</span>${hidAtk ? `　隱藏王圖鑑 <b class="text-rose-600">+${hidAtk}%</b>` : ""}</p>
@@ -312,7 +312,7 @@
         const weeks = d.weeks.map((raw, i) => {
             const w = trialView(raw);
             if (i === 1 && !(w.open && w.hp)) return "";
-            if (!w.hp) return `<p class="text-xs text-slate-500">本週的王還沒出現（老師還沒派發項目）</p>`;
+            if (!w.hp) return `<p class="text-xs text-slate-500">本週的王不會出現（上週沒有派發項目）</p>`;
             const left = Math.max(w.hp - w.damage, 0), boss = monsterOf(w.weekStart);
             let foot;
             if (w.claimed) foot = `<span class="text-emerald-600 font-bold">✅ 已領取 ${shardsOf((d.cards || []).find(c => c.week === w.weekStart))} 片碎片、${10 * shardsOf((d.cards || []).find(c => c.week === w.weekStart))} P${(h => h ? `、✨隱藏王碎片 ${h} 片` : "")(((d.cards || []).find(c => c.week === w.weekStart) || {}).hidden)}</span>`;
@@ -402,7 +402,7 @@
                     t.list[week] = data;
                 }
                 const hit = t.list[week][t.used[week] || 0];
-                if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生本週還沒有攻擊次數");
+                if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生上週沒有完成項目，沒有攻擊次數");
                 t.used[week] = (t.used[week] || 0) + 1;
                 const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1) * (t.job && !real.job && t.job === weekJob(week) ? 1 + (((real.weeks || []).find(x => x.weekStart === week) || {}).jobPct || 3) / 100 : 1) * (1 + TITLES.filter(x => (t.claimed || []).includes(x.key)).reduce((a, x) => a + x.atk, 0) / 100 + hidAtk / 100));   // 試玩買的裝備、轉職加成也算進傷害
                 t.dmg[week] = (t.dmg[week] || 0) + n;
@@ -508,7 +508,7 @@
             const f = live ? fight : { monster: pool[Math.floor(Math.random() * pool.length)], hp: HID_HP, dmg: 0 };
             const max = 100 + 2 * d.level;
             t.hidden = { shards: Object.assign({}, hidMap), fight: Object.assign({}, f), usedBadges: hid.usedBadges.concat(hs.dataset.badge), run: { used: 0, total: swings.length, myHp: max, maxHp: max, ended: false, swings } };
-            redraw(real, sample ? "本週沒有攻擊次數，這裡用範例次數試玩" : "");
+            redraw(real, sample ? "上週沒有完成項目，這裡用範例次數試玩" : "");
         };
         const ha = box.querySelector(".hidAttack");
         if (ha) ha.onclick = async () => {
@@ -598,7 +598,7 @@
                 <div class="h-20 flex items-end justify-center">${monArt(b.boss, "h-16 object-contain" + (w.hpMax && !w.hpNow ? " grayscale opacity-50" : ""), "text-6xl")}</div>
                 ${w.hpMax ? `<div class="h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${w.hpNow / w.hpMax * 100}%"></div></div>
                 <p class="text-xs font-bold text-slate-700">${w.hpNow ? `HP ${w.hpNow} / ${w.hpMax}（剩 ${Math.ceil(100 * w.hpNow / w.hpMax)}%）` : "已打倒"}</p>
-                <p class="text-[11px] text-slate-500">出手 ${w.attackers} 人／本週有派發 ${w.people} 人</p>` : `<p class="text-xs text-slate-500">這週還沒派發項目，王還沒出現</p>`}</div>`;
+                <p class="text-[11px] text-slate-500">出手 ${w.attackers} 人／上週有派發 ${w.people} 人</p>` : `<p class="text-xs text-slate-500">上週沒有派發項目，王不會出現</p>`}</div>`;
         }).join("");
     }
 
