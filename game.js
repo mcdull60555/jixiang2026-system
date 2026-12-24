@@ -1,4 +1,4 @@
-/* 基翔學習通：冒險模式（目前只給老師試玩，學生看不到；試玩操作只留在畫面上，不寫進資料庫） */
+/* 基翔學習通：冒險模式（2026-12-24 開放給學生；老師切到學生畫面是試玩，操作只留在畫面上，不寫進資料庫） */
 (function () {
     // [解鎖等級, 代號, 名稱, 價格(P), 攻擊加成%]　要跟資料庫 private.game_gear_list 一致
     const GEAR = [[1, "shoes", "鞋子", 300, 2], [2, "weapon", "武器", 1300, 6], [3, "top", "上衣", 300, 2], [4, "pants", "下身", 300, 2], [5, "hat", "帽子", 300, 2], [6, "gloves", "手套", 600, 3], [7, "cape", "披風", 600, 3], [15, "face", "臉飾", 1000, 5]];
@@ -207,7 +207,6 @@
         const box = document.getElementById("gameCard");
         const sid = loggedInStudentId;
         if (!box) return;
-        if (!isTeacherLoggedIn) { setAvatar(box, null); return; }   // 學生端不顯示
         if (!sid || busy) return;
         const cls = currentViewClass_() || (window.appData.tasks.find(t => t.studentId === sid) || {}).classId;
         if (!cls) { setAvatar(box, null); return; }
@@ -412,7 +411,7 @@
         box.innerHTML = `<div class="bg-white rounded-xl p-3 sm:p-4 shadow-xl space-y-3 max-w-md mx-auto">
             <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><button type="button" data-panel="shop" class="gameMenu ml-auto shrink-0 rounded-xl border-2 border-white bg-slate-100 px-2 py-1 text-slate-700"><span class="block text-base leading-none">🛒</span><span class="block text-[10px] font-bold">商城</span></button><span class="text-xs font-bold text-amber-600 text-right">🎁 寶箱 ${d.trophies}<br>💰 ${coins} P</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
             ${isTeacherLoggedIn ? `<div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
-                <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
+                <p class="font-bold mb-1">老師試玩：不會存檔，不影響學生</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
                 <button type="button" class="trialBoost bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">✨ 試升 Lv.10</button>
                 <button type="button" class="trialUnlock bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">🏆 試解鎖成就</button>
