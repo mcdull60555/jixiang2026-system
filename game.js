@@ -90,7 +90,7 @@
             page("⚔️", "怎麼打得更痛", ["上週作業完成越多，攻擊次數越多。", "上週完成率越高，越容易打中、越容易出現暴擊；太低會一直 MISS。", "等級、轉職、裝備、稱號、解鎖隱藏王，都會讓攻擊力變高。", "每週有一個「加成職業」，跟你一樣的話會打得更痛。", "全班完成率太低時，王的血量會變多，要大家一起加油！"]) +
             page("⭐", "升級和轉職", ["老師審核「已完成」就有經驗值，2 個上課日內完成還有加分。", "Lv.10 可以一轉，五個職業選一個，攻擊 +10%。", "到了 Lv.10 還沒轉職，不會升級，經驗只拿一半。"]) +
             page("🔒", "拖欠會怎樣", ["超過 2 個上課日還沒交，就算拖欠（待訂正從老師退回那天算）。", "有拖欠還是可以打王，但是<b>寶箱會鎖住</b>，補完才能領。", "已經送出、等老師審核的不算拖欠。"]) +
-            page("🎁", "寶箱", ["至少攻擊 1 次才能領。", "你打的傷害越多、上週完成率越高，碎片越多（最多 10 片，王沒倒最多 8 片）。", "每 1 片碎片同時拿到 10 P 討伐幣。", `累積寶箱 ${PRIZES.map(x => `${x[0]} 個得「${x[2]}」`).join("、")}，還有額外的 P。`, "上週 KPI 100% 又開了寶箱，實體點數會依等級加乘（Lv.5、Lv.10、Lv.15 越來越高）。"]) +
+            page("🎁", "寶箱", ["至少攻擊 1 次才能領。", "你打的傷害越多、上週完成率越高，碎片越多（最多 10 片，王沒倒最多 8 片）。", "每 1 片碎片同時拿到 10 P 討伐幣。", `累積寶箱 ${PRIZES.map(x => `${x[0]} 個得「${x[2]}」`).join("、")}，還有額外的 P。`, "週末打王傷害前三名，週一、二多領一個加碼寶箱：第 1 名 5 片、第 2 名 3 片、第 3 名 2 片（每片一樣送 10 P）。要先領一般寶箱。", "上週 KPI 100% 又開了寶箱，實體點數會依等級加乘（Lv.5、Lv.10、Lv.15 越來越高）。"]) +
             page("🛡️", "裝備（用討伐幣 P 買）", [...GEAR.map(([lv, , name, price, atk]) => `${name}：Lv.${lv} 開放，${price} P，攻擊 +${atk}%`)]) +
             page("📖", "怪物圖鑑", ["每個月有 4 隻週王，寶箱會給當月的怪物碎片。", `湊滿 ${NEED} 片，按「解鎖」就能收進圖鑑；集滿一個月的 4 隻有稱號可以領。`, "多出來的碎片，可以用轉換器變成萬用碎片，補以前月份不夠的部分。"]) +
             page("✨", "隱藏王", ["每領到一個稀有、史詩或傳說稱號，可以單人挑戰 1 次。", "按攻擊會一次打完；王會回擊，你的血歸零就結束。王的血量會保留到下次。", `打倒才掉 1～3 片碎片，湊滿 ${HIDDEN_NEED} 片解鎖，得 200 P、攻擊 +3%。`, "每打倒一次，下一隻的血量會變多。", "每個月第 5 週是全班一起打隱藏王，打倒後開寶箱可多拿 1～5 片。"]) +
@@ -134,6 +134,37 @@
     const titleTickets = (badges, used) => TITLES.map(x => x.key).filter(k => badges.includes(k) && !used.includes(k));
     const hidReady = (shards, got) => HIDDEN.filter(i => !got[i] && (shards[i] || 0) >= HIDDEN_NEED);   // 打倒才掉 1～3 片，滿 20 解鎖
     const hidDrop = () => 1 + Math.floor(Math.random() * 3);
+    function makeEntry(last) {
+        let btn = document.getElementById("gameEntry");
+        if (btn) return btn;
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "gameEntry";
+        btn.className = "relative w-16 sm:w-28 rounded-xl border-2 border-rose-300 bg-gradient-to-b from-rose-500 to-orange-500 text-white shadow-sm active:scale-95";
+        last.after(btn);
+        return btn;
+    }
+    const entryLabel = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>`;
+    // 資料還沒回來就先放按鈕；這時點開顯示讀取中，資料到了自動換成角色畫面
+    function showEntry(box, sid) {
+        const last = document.getElementById("studentKpiLastCard");
+        if (!last) return;
+        const old = document.getElementById("gameEntry");
+        if (old && old.dataset.sid === sid) return;
+        const btn = makeEntry(last);
+        btn.dataset.sid = sid;
+        btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
+        btn.innerHTML = entryLabel;
+        btn.onclick = () => {
+            panel = ""; openSid = sid;
+            if (box.parentElement !== document.body) document.body.appendChild(box);
+            box.className = "fixed inset-0 z-[9000] bg-slate-900/60 overflow-y-auto p-3";
+            box.innerHTML = `<div class="bg-white rounded-xl p-6 shadow-xl max-w-md mx-auto text-center space-y-3"><p class="text-sm font-bold text-slate-600">⚔️ 角色資料讀取中…</p><button type="button" class="gameClose rounded-lg bg-slate-100 px-4 py-2 text-xs font-bold text-slate-600">關閉</button></div>`;
+            box.querySelector(".gameClose").onclick = box.onclick = ev => { if (ev.target === box || ev.target.classList.contains("gameClose")) { openSid = null; showPanel(box); } };
+            showPanel(box);
+            window.renderGameCard_(true);
+        };
+    }
     function setAvatar(box, d) {
         const av = document.getElementById("studentAvatarContainer");
         const last = document.getElementById("studentKpiLastCard");
@@ -153,15 +184,10 @@
             tag.textContent = `Lv.${d.level}`;
         }
         if (!last) return;
-        if (!btn) {
-            btn = document.createElement("button");
-            btn.type = "button";
-            btn.id = "gameEntry";
-            btn.className = "relative w-16 sm:w-28 rounded-xl border-2 border-rose-300 bg-gradient-to-b from-rose-500 to-orange-500 text-white shadow-sm active:scale-95";
-            last.after(btn);
-        }
+        btn = makeEntry(last);
+        btn.dataset.sid = loggedInStudentId;
         btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
-        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || hidReady((d.hidden || {}).shards || {}, dexState([], d.unlocks || [], []).got).length || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.innerHTML = `${entryLabel}${d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || hidReady((d.hidden || {}).shards || {}, dexState([], d.unlocks || [], []).got).length || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
         btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
@@ -182,6 +208,7 @@
         if (!cls) { setAvatar(box, null); return; }
         const key = sid + cls + window.appData.tasks.filter(t => t.studentId === sid).map(t => t.id + t.teacherStatus + t.studentChecked).join();
         if (!force && key === lastKey && Date.now() - lastAt < 60000) return;
+        showEntry(box, sid);
         busy = true;
         const { data, error } = await sb.rpc("game_state", { p_student_id: sid, p_class: cls });
         busy = false;
@@ -288,7 +315,7 @@
                 <div class="space-y-1">${JOBS.map(([k, n, about]) => `<button type="button" data-job="${k}" data-name="${n}" ${can ? "" : "disabled"} class="gameJob w-full flex items-center gap-2 text-left rounded-lg border p-1.5 ${can ? "border-amber-400 bg-amber-50" : "border-slate-100 " + (d.level >= 10 ? "" : "opacity-60 grayscale")}">${art(`job-${k}-${look}`, "h-14 w-14 shrink-0 object-contain")}<span class="min-w-0"><span class="block text-xs font-bold text-slate-700">${n}</span><span class="block text-[10px] text-slate-500">${about}</span></span></button>`).join("")}</div></div>`;
         }
         const side = (k, icon, label, extra) => `<button type="button" data-panel="${k}" class="gameMenu relative w-full rounded-xl border-2 py-2 bg-white/90 border-white text-slate-700 shadow-sm ${extra || ""}"><span class="block text-xl leading-none">${icon}</span><span class="block text-[11px] font-bold mt-1">${label}</span></button>`;
-        const dot = d.weeks.some(w => w.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
+        const dot = d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
         const hero = `<div class="rounded-xl bg-gradient-to-b from-sky-100 to-lime-100 p-2">
             <div class="grid grid-cols-[4.5rem_1fr_4.5rem] gap-2 items-center">
                 <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖" + (canUnlock ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : ""), "怪物圖鑑")}${side("reward", "🎁" + dot, "寶箱獎勵")}</div>
@@ -339,6 +366,12 @@
             else if (!w.mine) foot = `<span class="text-slate-500">至少攻擊 1 次，才能分寶箱</span>`;
             else if (left) foot = `<span class="text-slate-500">沒打倒也有寶箱，下週一、二領</span>`;
             else foot = `<span class="text-slate-500">王倒下了！</span>`;
+            const rk = (real.ranks || []).find(r => r.weekStart === w.weekStart);
+            const rankLine = !rk ? "" : !rk.final ? `🏅 目前第 ${rk.rank} 名（週末結束才確定名次）`
+                : rk.claimed ? `✅ 第 ${rk.rank} 名加碼寶箱已領：${rk.shards} 片碎片、${10 * rk.shards} P`
+                : locked ? `🔒 第 ${rk.rank} 名！補完拖欠項目才能領加碼寶箱`
+                : rk.canClaim ? `<button type="button" data-week="${w.weekStart}" class="gameRank w-full rounded-lg bg-amber-500 py-2 text-xs font-black text-white">🏅 第 ${rk.rank} 名：領取加碼寶箱（${rk.shards} 片）</button>`
+                : !w.claimed ? `🏅 第 ${rk.rank} 名！先領一般寶箱，再領加碼寶箱` : "";
             return `<div class="border border-slate-200 rounded-xl p-3 space-y-2">
                 <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}${bossWeek(w.weekStart).hidden ? "✨隱藏王" : "全班打王"}：${MONSTERS[boss]}</span><span class="gameHp">${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
                 <p class="rounded-lg bg-amber-100 px-2 py-1 text-center text-[11px] font-bold text-amber-700">🔥 ${i ? "上週" : "本週"}加成職業：${JOBS.find(j => j[0] === weekJob(w.weekStart))[1]}　${d.job === weekJob(w.weekStart) ? `　你的攻擊 +${w.jobPct || 3}%` : "　攻擊 +3～8%"}<span class="block font-normal">依前一週 KPI：100% +8%、90% +6%、80% +4%、其他 +3%${d.job ? "" : "（一轉後才有）"}</span></p>
@@ -348,7 +381,8 @@
                     ? `<button type="button" data-week="${w.weekStart}" class="gameAttack w-full bg-rose-500 text-white font-black text-base py-3 rounded-xl active:scale-95">⚔️ 攻擊！${isTeacherLoggedIn ? "（試玩）" : ""}</button>`
                     : left ? `<p class="text-center text-xs text-slate-500">${w.mine ? "本週已經攻擊過了" : "上週沒有完成項目，不能攻擊"}</p>` : "")
                 : !i && left ? `<p class="text-center text-xs text-slate-500">週六、日開放攻擊</p>` : ""}
-                <div class="flex justify-between items-center gap-2 text-xs"><span class="gameShare text-slate-500">你的貢獻 ${w.share}%</span>${w.mine ? foot : foot.replace("<span ", '<span data-nohit="1" ')}</div></div>`;
+                <div class="flex justify-between items-center gap-2 text-xs"><span class="gameShare text-slate-500">你的貢獻 ${w.share}%</span>${w.mine ? foot : foot.replace("<span ", '<span data-nohit="1" ')}</div>
+                ${rankLine ? `<div class="text-center text-[11px] font-bold text-amber-700">${rankLine}</div>` : ""}</div>`;
         }).join("");
         const list = locked ? `<div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700"><p class="font-bold">拖欠中 ${d.overdue.length} 項</p>${d.overdue.slice(0, 5).map(t =>
             `<p>・${escHtml_(t.date.slice(5))} ${escHtml_(t.subject)} ${escHtml_(t.title)}${t.status === "待訂正" ? "（待訂正）" : ""}</p>`).join("")}${d.overdue.length > 5 ? "<p>…</p>" : ""}</div>` : "";
@@ -356,12 +390,12 @@
         box.className = "fixed inset-0 z-[9000] bg-slate-900/60 overflow-y-auto p-3";
         box.innerHTML = `<div class="bg-white rounded-xl p-3 sm:p-4 shadow-xl space-y-3 max-w-md mx-auto">
             <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><span class="ml-auto text-xs font-bold text-amber-600 text-right">🎁 寶箱 ${d.trophies}<br>💰 ${coins} P</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
-            <div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
+            ${isTeacherLoggedIn ? `<div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
                 <p class="font-bold mb-1">老師試玩：不會存檔，學生看不到</p>
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
                 <button type="button" class="trialBoost bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">✨ 試升 Lv.10</button>
                 <button type="button" class="trialUnlock bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1">🏆 試解鎖成就</button>
-                <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
+                <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>` : ""}
             ${waiting.length ? `<button type="button" class="gameGoFeat w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🎉 有 ${waiting.length} 個成就可以領取！點我去領</button>` : ""}
             ${canUnlock ? `<button type="button" class="gameGoBook w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🔓 碎片湊滿了！可以解鎖新怪物</button>` : ""}
             ${showHidden ? `<button type="button" class="gameGoHidden w-full rounded-xl border-2 border-violet-400 bg-violet-100 py-2 text-xs font-black text-violet-700">✨ 隱藏王挑戰${run ? "進行中" : ready.length ? "　碎片滿了，去解鎖" : tickets.length ? "開啟了！" : ""}</button>` : ""}
@@ -469,6 +503,7 @@
             if (error) { alert(error.message); btn.disabled = false; return; }
             draw(box, cls, data);
         };
+        box.querySelectorAll(".gameRank").forEach(b => b.onclick = () => shopCall("game_rank_claim", { p_class: cls, p_week: b.dataset.week }, b));
         box.querySelectorAll(".gameQty").forEach(input => {
             const row = input.parentElement, buy = row.querySelector(".gameBuy");
             const set = v => {
@@ -641,6 +676,13 @@
         setTimeout(() => { if (el.isConnected) done(); }, hits.length * gap + 900);
     }
 
+    // 週末打王排行：前三名多一個加碼寶箱
+    const rankTable = w => `<div class="border-t border-slate-100 pt-2 space-y-1">
+        <p class="text-xs font-bold text-slate-700">🏅 打王排行<span class="font-normal text-slate-400">　${w.final ? "最終名次" : "目前名次，週日結束才確定"}・前三名多一個寶箱</span></p>
+        ${(w.ranking || []).length ? w.ranking.map(r => `<div class="flex items-center gap-2 rounded-lg px-2 py-1 text-[11px] ${r.shards ? "bg-amber-50 font-bold" : ""}">
+            <span class="w-6 text-center">${["🥇", "🥈", "🥉"][r.rank - 1] || r.rank}</span><span class="min-w-0 flex-1 text-slate-700">${escHtml_(r.name)}</span><span class="text-slate-500">傷害 ${r.dmg}</span>
+            <span class="w-24 text-right text-amber-700">${r.shards ? `+${r.shards} 片${r.claimed ? "（已領）" : ""}` : ""}</span></div>`).join("") : `<p class="text-[11px] text-slate-400">還沒有人出手</p>`}</div>`;
+
     /* 老師端：冒險商城點數充值（收實體點數後記帳） */
     async function loadBosses() {
         const el = document.getElementById("huntBoss");
@@ -654,7 +696,7 @@
                 <div class="h-20 flex items-end justify-center">${monArt(b.boss, "h-16 object-contain" + (w.hpMax && !w.hpNow ? " grayscale opacity-50" : ""), "text-6xl")}</div>
                 ${w.hpMax ? `<div class="h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${w.hpNow / w.hpMax * 100}%"></div></div>
                 <p class="text-xs font-bold text-slate-700">${w.hpNow ? `HP ${w.hpNow} / ${w.hpMax}（剩 ${Math.ceil(100 * w.hpNow / w.hpMax)}%）` : "已打倒"}</p>
-                <p class="text-[11px] text-slate-500">出手 ${w.attackers} 人／上週有派發 ${w.people} 人</p>` : `<p class="text-xs text-slate-500">上週沒有派發項目，王不會出現</p>`}</div>`;
+                <p class="text-[11px] text-slate-500">出手 ${w.attackers} 人／上週有派發 ${w.people} 人</p>` : `<p class="text-xs text-slate-500">上週沒有派發項目，王不會出現</p>`}${w.hpMax ? rankTable(w) : ""}</div>`;
         }).join("");
     }
 
