@@ -715,7 +715,11 @@
         const el = document.getElementById("huntBoss");
         if (!el) return;
         const { data, error } = await sb.rpc("game_boss_overview");
-        if (error) return el.innerHTML = `<p class="text-xs text-rose-600">讀取失敗：${escHtml_(error.message)}</p>`;
+        const rankEl = document.getElementById("huntRank");
+        if (error) return el.innerHTML = rankEl.innerHTML = `<p class="text-xs text-rose-600">讀取失敗：${escHtml_(error.message)}</p>`;
+        rankEl.innerHTML = data.map((w, i) => `<div class="bg-white rounded-xl border border-slate-200 p-3 space-y-1">
+            <p class="text-xs font-bold text-slate-700">${i ? "上週" : "本週"}（${w.weekStart.slice(5)} 起）：${MONSTERS[bossWeek(w.weekStart).boss]}</p>
+            ${rankTable(w)}</div>`).join("");
         el.innerHTML = data.map((w, i) => {
             const b = bossWeek(w.weekStart);
             return `<div class="bg-white rounded-xl border border-slate-200 p-3 space-y-1">
@@ -723,7 +727,7 @@
                 <div class="h-20 flex items-end justify-center">${monArt(b.boss, "h-16 object-contain" + (w.hpMax && !w.hpNow ? " grayscale opacity-50" : ""), "text-6xl")}</div>
                 ${w.hpMax ? `<div class="h-3 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${w.hpNow / w.hpMax * 100}%"></div></div>
                 <p class="text-xs font-bold text-slate-700">${w.hpNow ? `HP ${w.hpNow} / ${w.hpMax}（剩 ${Math.ceil(100 * w.hpNow / w.hpMax)}%）` : "已打倒"}</p>
-                <p class="text-[11px] text-slate-500">出手 ${w.attackers} 人／上週有派發 ${w.people} 人</p>` : `<p class="text-xs text-slate-500">上週沒有派發項目，王不會出現</p>`}${w.hpMax ? rankTable(w) : ""}</div>`;
+                <p class="text-[11px] text-slate-500">出手 ${w.attackers} 人／上週有派發 ${w.people} 人</p>` : `<p class="text-xs text-slate-500">上週沒有派發項目，王不會出現</p>`}</div>`;
         }).join("");
     }
 
@@ -734,24 +738,27 @@
             const nav = document.createElement("div");
             nav.id = "huntNav";
             nav.className = "flex gap-1 mb-2";
-            nav.innerHTML = [["boss", "👹 週王血量"], ["book", "📖 怪物圖鑑"], ["shop", "🛒 商城"]].map(([k, n]) => `<button type="button" data-hunt="${k}" class="flex-1 rounded-lg py-2 text-xs font-bold">${n}</button>`).join("");
+            nav.innerHTML = [["boss", "👹 週王血量"], ["rank", "🏅 排行榜"], ["book", "📖 怪物圖鑑"], ["shop", "🛒 商城"]].map(([k, n]) => `<button type="button" data-hunt="${k}" class="flex-1 rounded-lg py-2 text-xs font-bold">${n}</button>`).join("");
             const bossBox = document.createElement("div"), bookBox = document.createElement("div");
             bossBox.id = "huntBoss"; bookBox.id = "huntBook";
-            bossBox.className = bookBox.className = "space-y-2";
+            const rankBox = document.createElement("div");
+            rankBox.id = "huntRank";
+            bossBox.className = bookBox.className = rankBox.className = "space-y-2";
             // 老師看全部：12 個月＋隱藏王全開
             const all = i => `<div class="rounded-lg border border-slate-100 bg-white p-1 text-center">${monArt(i, "h-10 mx-auto object-contain")}<div class="text-[10px] text-slate-500">${MONSTERS[i]}</div></div>`;
             const month = new Date().getMonth();
             bookBox.innerHTML = THEMES.map(([name, award, ids], m) => `<div class="rounded-xl border p-2 ${m === month ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"}"><p class="text-xs font-bold text-slate-700 mb-1">${m + 1}月 ${name}${m === month ? "（本月）" : ""}<span class="font-normal text-slate-400">　稱號：${award}</span></p><div class="grid grid-cols-4 gap-1">${ids.map(all).join("")}</div></div>`).join("")
                 + `<div class="rounded-xl border border-violet-300 bg-violet-50 p-2"><p class="text-xs font-bold text-violet-700 mb-1">✨ 隱藏王（打倒才掉碎片：稱號挑戰 1～3、第 5 週全班王 1～5，滿 20 解鎖）</p><div class="grid grid-cols-3 gap-1">${HIDDEN.map(all).join("")}</div></div>`;
-            tab.append(nav, bossBox, bookBox);
+            tab.append(nav, bossBox, rankBox, bookBox);
             const show = k => {
                 tab.dataset.hunt = k;
                 bossBox.classList.toggle("hidden", k !== "boss");
                 bookBox.classList.toggle("hidden", k !== "book");
+                rankBox.classList.toggle("hidden", k !== "rank");
                 document.getElementById("topupCard")?.classList.toggle("hidden", k !== "shop");
                 nav.querySelectorAll("button").forEach(b => b.className = "flex-1 rounded-lg py-2 text-xs font-bold " + (b.dataset.hunt === k ? "bg-rose-500 text-white" : "bg-white border border-slate-200 text-slate-600"));
             };
-            nav.querySelectorAll("button").forEach(b => b.onclick = () => { show(b.dataset.hunt); if (b.dataset.hunt === "boss") loadBosses(); });
+            nav.querySelectorAll("button").forEach(b => b.onclick = () => { show(b.dataset.hunt); if (b.dataset.hunt === "boss" || b.dataset.hunt === "rank") loadBosses(); });
             tab.showHunt = show;
         }
         loadBosses();
