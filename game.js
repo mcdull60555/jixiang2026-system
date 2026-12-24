@@ -112,7 +112,7 @@
         });
         return { got, seen, uni, buckets, ready: buckets.some(b => b.targets.some(x => x.ok)) };
     };
-    // 稱號挑戰隱藏王：規則要跟資料庫 game_hidden_start／attack 一致（血量 2000、回擊 35%、每次 15～30）
+    // 稱號挑戰隱藏王：規則要跟資料庫 game_hidden_start／attack 一致（血量 2000＋每打倒一次 200、回擊 35%、每次 15～30）
     const HID_HP = 2000, BACK_RATE = 0.35;
     const titleTickets = (badges, used) => TITLES.map(x => x.key).filter(k => badges.includes(k) && !used.includes(k));
     const hidReady = (shards, got) => HIDDEN.filter(i => !got[i] && (shards[i] || 0) >= HIDDEN_NEED);   // 打倒才掉 1～3 片，滿 20 解鎖
@@ -505,7 +505,7 @@
             const free = HIDDEN.filter(i => !got[i] && (hidMap[i] || 0) < HIDDEN_NEED), partial = free.filter(i => hidMap[i]);
             if (!live && !free.length) return alert("沒有可以挑戰的隱藏王（先去解鎖）");
             const pool = partial.length ? partial : free;
-            const f = live ? fight : { monster: pool[Math.floor(Math.random() * pool.length)], hp: HID_HP, dmg: 0 };
+            const f = live ? fight : { monster: pool[Math.floor(Math.random() * pool.length)], hp: HID_HP + 200 * (t.hidKills || 0), dmg: 0 };
             const max = 100 + 2 * d.level;
             t.hidden = { shards: Object.assign({}, hidMap), fight: Object.assign({}, f), usedBadges: hid.usedBadges.concat(hs.dataset.badge), run: { used: 0, total: swings.length, myHp: max, maxHp: max, ended: false, swings } };
             redraw(real, sample ? "上週沒有完成項目，這裡用範例次數試玩" : "");
@@ -547,7 +547,7 @@
             }
             r.ended = true;
             let drop = "";
-            if (f.dmg >= f.hp) { const n = hidDrop(); t.hidden.shards[f.monster] = (t.hidden.shards[f.monster] || 0) + n; drop = `　🎉 打倒了！掉落 ${n} 片`; }
+            if (f.dmg >= f.hp) { t.hidKills = (t.hidKills || 0) + 1; const n = hidDrop(); t.hidden.shards[f.monster] = (t.hidden.shards[f.monster] || 0) + n; drop = `　🎉 打倒了！掉落 ${n} 片`; }
             ha.remove();
             hidBarrage(hits, before, () => redraw(real, hitsMsg(hits) + drop + endMsg(r)));
         };
