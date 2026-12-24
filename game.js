@@ -60,6 +60,8 @@
         return { month, hidden: n >= 4, boss: n >= 4 ? HIDDEN[h] : monthOrder(d.getUTCFullYear(), month)[n] };
     };
     const monsterOf = week => bossWeek(week).boss;
+    // 每週週王隨機一個一轉職業攻擊 +20%（要跟資料庫 private.game_week_job 一致）
+    const weekJob = week => ["sword", "support", "mage", "thief", "archer"][(Math.imul(Math.floor(new Date(week).getTime() / 6048e5) + 7, 2654435761) >>> 16) % 5];
     const PRIZES = [[3, "prize-star", "見習勇者", "星星徽章"], [6, "prize-mask", "怪物獵人", "神祕面具"], [10, "prize-cape", "傳說英雄", "黃金披風"]];
     const chestCoins = n => (n >= 3 ? 200 : 0) + (n >= 6 ? 400 : 0) + (n >= 10 ? 800 : 0);   // 要跟資料庫 private.game_coins 一致
     // 成就（要跟資料庫 private.game_badge_list 一致）：[key, 名稱, 稱號攻擊%, P, 條件]
@@ -322,6 +324,7 @@
             else foot = `<span class="text-slate-500">王倒下了！</span>`;
             return `<div class="border border-slate-200 rounded-xl p-3 space-y-2">
                 <div class="flex justify-between text-xs font-bold text-slate-700"><span>${i ? "上週" : "本週"}${bossWeek(w.weekStart).hidden ? "✨隱藏王" : "全班打王"}：${MONSTERS[boss]}</span><span class="gameHp">${left ? `HP ${w.hpNow ?? "?"} / ${w.hpMax ?? "?"}` : "已打倒"}</span></div>
+                <p class="rounded-lg bg-amber-100 px-2 py-1 text-center text-[11px] font-bold text-amber-700">🔥 ${i ? "上週" : "本週"}加成職業：${JOBS.find(j => j[0] === weekJob(w.weekStart))[1]}　攻擊 +20%${d.job === weekJob(w.weekStart) ? "（你有加成！）" : d.job ? "" : "（一轉後才有）"}</p>
                 <div class="gameBoss relative h-24 flex items-end justify-center cursor-pointer" data-hits='${JSON.stringify(w.hits || [])}'>${monArt(boss, "h-16 object-contain" + (left ? "" : " grayscale opacity-50"), "text-6xl")}</div>
                 <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="gameBar h-full bg-rose-500 transition-all duration-300" style="width:${left / w.hp * 100}%"></div></div>
                 ${w.attackOpen || (isTeacherLoggedIn && !i) ? (left && (w.swings || isTeacherLoggedIn)
@@ -401,7 +404,7 @@
                 const hit = t.list[week][t.used[week] || 0];
                 if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生本週還沒有攻擊次數");
                 t.used[week] = (t.used[week] || 0) + 1;
-                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1) * (1 + TITLES.filter(x => (t.claimed || []).includes(x.key)).reduce((a, x) => a + x.atk, 0) / 100 + hidAtk / 100));   // 試玩買的裝備、轉職加成也算進傷害
+                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1) * (t.job && !real.job && t.job === weekJob(week) ? 1.2 : 1) * (1 + TITLES.filter(x => (t.claimed || []).includes(x.key)).reduce((a, x) => a + x.atk, 0) / 100 + hidAtk / 100));   // 試玩買的裝備、轉職加成也算進傷害
                 t.dmg[week] = (t.dmg[week] || 0) + n;
                 const max = raw.hpMax, now = Math.max(raw.hpNow - t.dmg[week], 0), card = el.parentElement;
                 attack(el, [Object.assign({}, hit, { n })]);
