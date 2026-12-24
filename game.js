@@ -93,16 +93,16 @@
         unlocks.forEach(u => got[u.monster] = true);
         cards.forEach(c => {
             const m = c.week.slice(0, 7) + "-01", b = bossWeek(c.week);
-            const k = months[m] || (months[m] = { m, month: b.month, have: 0, latest: undefined, hidden: undefined });
+            const k = months[m] || (months[m] = { m, month: b.month, have: 0, latest: undefined });
             seen.add(b.month);
             k.have += shardsOf(c);
-            if (!b.hidden) k.latest = b.boss; else if (!got[b.boss]) k.hidden = b.boss;
+            if (!b.hidden) k.latest = b.boss;
         });
         const uni = Math.max(converts.length - unlocks.reduce((n, u) => n + u.uni, 0), 0);
         const buckets = Object.values(months).sort((a, b) => b.m.localeCompare(a.m)).map(k => {
             const have = Math.max(k.have - unlocks.filter(u => u.bucket === k.m).reduce((n, u) => n + u.cost - u.uni, 0) - converts.filter(x => x === k.m).length, 0);
             const next = [k.latest, ...THEMES[k.month][2]].find(x => x !== undefined && !got[x]);
-            const targets = [[k.hidden, HIDDEN_NEED], [next, NEED]].filter(x => x[0] !== undefined).map(([monster, cost]) => {
+            const targets = [[next, NEED]].filter(x => x[0] !== undefined).map(([monster, cost]) => {
                 const fromUni = Math.max(cost - have, 0);
                 return { monster, cost, fromUni, ok: !fromUni || (k.m < now && uni >= fromUni) };
             });
@@ -113,7 +113,8 @@
     // 稱號挑戰隱藏王：規則要跟資料庫 game_hidden_start／attack 一致（血量 2000、回擊 35%、每次 15～30）
     const HID_HP = 2000, BACK_RATE = 0.35;
     const titleTickets = (badges, used) => TITLES.map(x => x.key).filter(k => badges.includes(k) && !used.includes(k));
-    const hidShards = (dmg, hp) => Math.floor(20 * Math.min(dmg, hp) / hp);
+    const hidReady = (shards, got) => HIDDEN.filter(i => !got[i] && (shards[i] || 0) >= HIDDEN_NEED);   // 打倒才掉 1～3 片，滿 20 解鎖
+    const hidDrop = () => 1 + Math.floor(Math.random() * 3);
     function setAvatar(box, d) {
         const av = document.getElementById("studentAvatarContainer");
         const last = document.getElementById("studentKpiLastCard");
@@ -141,7 +142,7 @@
             last.after(btn);
         }
         btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
-        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || dexState(d.cards || [], d.unlocks || [], d.converts || []).ready || hidReady((d.hidden || {}).shards || {}, dexState([], d.unlocks || [], []).got).length || (d.hidden && titleTickets(d.badges || [], d.hidden.usedBadges).length) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
         btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
@@ -187,7 +188,7 @@
         const into = () => Math.min(Math.round(d.xpInto / d.xpNeed * 100), 100), locked = d.overdue.length > 0;
         const own = (real.gear || []).concat(isTeacherLoggedIn ? t.gear : []);
         // 試玩多給 3000 P；試開寶箱的碎片 × 10 也算進去
-        const coins = isTeacherLoggedIn ? (real.coins || 0) + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) - 50 * (t.converts || []).length : (real.coins || 0);
+        const coins = isTeacherLoggedIn ? (real.coins || 0) + 3000 + chestCoins(d.trophies) - chestCoins(real.trophies) + t.cards.reduce((n, c) => n + shardsOf(c) * 10, 0) - GEAR.filter(g => t.gear.includes(g[1])).reduce((n, g) => n + g[3], 0) + TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).filter(x => (t.claimed || []).includes(x[0])).reduce((n, x) => n + x[2], 0) + 200 * (t.unlocked || []).filter(u => HIDDEN.includes(u.monster)).length - 50 * (t.converts || []).length : (real.coins || 0);
         const gear = GEAR.map(([lv, key, name, price, atk]) => {
             const has = own.includes(key), open = d.level >= lv, can = !has && open && coins >= price;
             return `<div class="text-center rounded-lg border p-1 ${has ? "border-amber-400 bg-amber-50" : "border-slate-100"} ${open || has ? "" : "opacity-40 grayscale"}">${art("gear-" + key, "h-9 w-full object-contain")}<div class="text-[10px] font-bold text-slate-600">${name}</div><div class="text-[10px] text-rose-600">攻擊 +${atk}%</div>${has ? `<div class="text-[10px] font-bold text-emerald-600 py-0.5">✓ 已裝備</div>` : open ? `<button type="button" data-gear="${key}" data-name="${name}" data-price="${price}" ${can ? "" : "disabled"} class="gameGear w-full text-[10px] font-bold rounded-md py-0.5 ${can ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} P</button>` : `<div class="text-[10px] text-slate-500 py-0.5">Lv.${lv}・${price}P</div>`}</div>`;
@@ -198,8 +199,9 @@
         const trialUnlocks = isTeacherLoggedIn ? t.unlocked || [] : [], trialConverts = isTeacherLoggedIn ? t.converts || [] : [];
         const unlocks = (real.unlocks || []).concat(trialUnlocks), converts = (real.converts || []).concat(trialConverts);
         const dex = dexState(d.cards || [], unlocks, converts), { got, seen, buckets, uni } = dex, canUnlock = dex.ready;
-        const queue = buckets.flatMap(b => b.targets.filter(x => HIDDEN.includes(x.monster)).map(x => x.monster));
         const open = Object.keys(got).length;
+        const hid = (isTeacherLoggedIn && t.hidden) || real.hidden || { fight: null, run: null, usedBadges: [] };
+        const hidMap = hid.shards || {};
         const nConv = (isTeacherLoggedIn ? t.wallet.converter : (real.wallet || {}).converter) || 0;
         const bucketRows = buckets.filter(b => b.targets.length || b.have).map(b => {
             const btns = b.targets.map(x => x.ok
@@ -208,7 +210,7 @@
             const conv = b.surplus ? `<button type="button" data-month="${b.m}" class="gameConvert w-full rounded-lg border py-1.5 text-[11px] font-bold ${nConv && coins >= 50 ? "border-violet-400 bg-violet-50 text-violet-700" : "border-slate-200 text-slate-400"}" ${nConv && coins >= 50 ? "" : "disabled"}>✨ 多的碎片轉 1 片萬用（轉換器 1 個＋50 P，持有 ${nConv} 個）</button>` : "";
             return `<div class="rounded-lg border border-slate-200 p-2 space-y-1"><p class="text-[11px] font-bold text-slate-600">${b.month + 1}月碎片　${b.have} 片</p>${btns}${conv}</div>`;
         }).join("");
-        const shardBar = `<div class="space-y-1 mb-1"><p class="text-[11px] font-bold text-violet-700">✨ 萬用碎片 ${uni} 片<span class="font-normal text-slate-400">　只能補以前月份的怪</span></p>${bucketRows}<p class="text-[10px] text-slate-500">碎片看貢獻和完成率；當月碎片開當月的怪，多的可到商城買轉換器轉成萬用碎片</p></div>`;
+        const shardBar = `<div class="space-y-1 mb-1"><p class="text-[11px] font-bold text-violet-700">✨ 萬用碎片 ${uni} 片<span class="font-normal text-slate-400">　只能補以前月份的怪</span></p>${bucketRows}${HIDDEN.filter(i => !got[i] && hidMap[i]).map(i => hidMap[i] >= HIDDEN_NEED ? `<button type="button" data-monster="${i}" class="hidUnlock w-full rounded-lg bg-amber-500 py-2 text-xs font-black text-white">🔓 解鎖 ${MONSTERS[i]}（+200 P、攻擊 +3%）</button>` : `<p class="text-[11px] font-bold text-violet-700">✨ 隱藏王碎片　${hidMap[i]}/20</p>`).join("")}<p class="text-[10px] text-slate-500">碎片看貢獻和完成率；當月碎片開當月的怪，多的可到商城買轉換器轉成萬用碎片</p></div>`;
         // 稱號由資料庫結算（real.badges）；拿到的攻擊加成全部累加（上限 30%），掛哪個不影響。老師試玩時稱號全部開放預覽
         // 成就要學生自己點「領取」才算拿到（P、稱號、攻擊）
         const mineNow = isTeacherLoggedIn ? t.claimed || [] : [];
@@ -219,10 +221,10 @@
         const chosen = isTeacherLoggedIn && t.title !== undefined ? t.title : real.title;
         const title = chosen === "" ? "" : titles.includes(chosen) ? chosen : (PRIZES.filter(p => d.trophies >= p[0]).pop() || [])[2] || "";
         const titleAtk = Math.min(TITLES.filter(x => badges.includes(x.key)).reduce((n, x) => n + x.atk, 0), 30);
-        const hid = (isTeacherLoggedIn && t.hidden) || real.hidden || { fight: null, run: null, usedBadges: [] };
         const tickets = titleTickets(badges, hid.usedBadges), fight = hid.fight && !got[hid.fight.monster] ? hid.fight : null;
-        const run = hid.run && !hid.run.ended ? hid.run : null, won = fight && fight.dmg >= fight.hp;
-        const showHidden = tickets.length || run || won || (hid.run && t.hidMsg);
+        const run = hid.run && !hid.run.ended ? hid.run : null, won = fight && fight.dmg >= fight.hp, live = fight && !won;
+        const ready = hidReady(hidMap, got), hidAtk = 3 * HIDDEN.filter(i => got[i]).length;
+        const showHidden = tickets.length || run || ready.length || (hid.run && t.hidMsg);
         const bar = (v, max, color) => `<div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${color}" style="width:${Math.max(v / max * 100, 0)}%"></div></div>`;
         const hidBoss = hid.fight ? hid.fight.monster : null;
         const hidSec = `<div class="rounded-xl border-2 border-violet-300 bg-violet-50 p-3 space-y-2">
@@ -230,16 +232,16 @@
             ${hidBoss !== null ? `<div class="flex justify-between text-[11px] font-bold text-slate-700"><span>${MONSTERS[hidBoss]}</span><span>HP ${Math.max(hid.fight.hp - hid.fight.dmg, 0)} / ${hid.fight.hp}</span></div>
                 <div class="gameHidden relative h-28 flex items-end justify-center">${monArt(hidBoss, "h-24 object-contain" + (won ? " grayscale opacity-50" : ""), "text-6xl")}</div>
                 ${bar(hid.fight.hp - hid.fight.dmg, hid.fight.hp, "bg-violet-600")}
-                <p class="text-[11px] text-slate-600">隱藏王碎片 <b class="text-violet-700">${hidShards(hid.fight.dmg, hid.fight.hp)} / 20</b><span class="text-slate-400">　打掉多少血就拿多少</span></p>` : `<p class="text-center text-4xl">❓</p>`}
+                <p class="text-[11px] text-slate-600">隱藏王碎片 <b class="text-violet-700">${hidMap[hidBoss] || 0} / 20</b><span class="text-slate-400">　打倒才掉 1～3 片</span></p>` : `<p class="text-center text-4xl">❓</p>`}
             ${run ? `<div><p class="text-[11px] font-bold text-emerald-700 mb-0.5">❤️ 你的血量 ${run.myHp} / ${run.maxHp}</p>${bar(run.myHp, run.maxHp, "bg-emerald-500")}</div>` : ""}
             ${t.hidMsg ? `<p class="text-center text-xs font-bold text-slate-700">${t.hidMsg}</p>` : ""}
-            ${won ? `<button type="button" class="hidUnlock w-full rounded-xl bg-amber-500 py-3 text-sm font-black text-white">🔓 解鎖 ${MONSTERS[fight.monster]}</button>`
-                : run ? `<button type="button" class="hidAttack w-full rounded-xl bg-violet-600 py-3 text-base font-black text-white active:scale-95">⚔️ 攻擊！（剩 ${run.total - run.used} 次）</button>`
-                : tickets.length ? `<button type="button" data-badge="${tickets[0]}" class="hidStart w-full rounded-xl bg-violet-600 py-3 text-sm font-black text-white">✨ 開戰（${fight ? "接續上次" : "隨機出現一隻"}）</button>
+            ${ready.map(i => `<button type="button" data-monster="${i}" class="hidUnlock w-full rounded-xl bg-amber-500 py-3 text-sm font-black text-white">🔓 解鎖 ${MONSTERS[i]}（+200 P、攻擊 +3%）</button>`).join("")}
+            ${run ? `<button type="button" class="hidAttack w-full rounded-xl bg-violet-600 py-3 text-base font-black text-white active:scale-95">⚔️ 攻擊！（剩 ${run.total - run.used} 次）</button>`
+                : tickets.length ? `<button type="button" data-badge="${tickets[0]}" class="hidStart w-full rounded-xl bg-violet-600 py-3 text-sm font-black text-white">✨ 開戰（${live ? "接續上次" : "出現一隻隱藏王"}）</button>
                     <p class="text-[10px] text-slate-500">攻擊次數看本週完成的項目；王會回擊，血歸零就結束，王的血量會保留到下次。</p>`
                 : `<p class="text-center text-[11px] text-slate-500">再領一個稱號就能繼續挑戰</p>`}</div>`;
         const badgeRow = (key, name, about, gain, style, has = badges.includes(key), can = waiting.includes(key)) => `<div class="flex items-center gap-2 rounded-lg border p-1.5 ${has ? style : can ? "border-amber-400 bg-amber-100" : "border-slate-100 bg-white"}"><span class="text-base leading-none">${has ? "✅" : can ? "🎉" : "🔒"}</span><span class="min-w-0 flex-1"><span class="block text-[11px] font-bold ${has ? "" : "text-slate-600"}">${name}</span><span class="block text-[10px] text-slate-500">${about}</span></span><span class="shrink-0 text-right text-[10px] font-bold text-slate-500">${gain}</span>${can ? `<button type="button" data-badge="${key}" class="gameBadge shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white">領取</button>` : ""}</div>`;
-        const feats = `<p class="text-[11px] font-bold text-slate-600">🏆 成就　稱號攻擊 <b class="text-rose-600">+${titleAtk}%</b><span class="font-normal text-slate-400">（拿到就累加，上限 30%）</span></p>
+        const feats = `<p class="text-[11px] font-bold text-slate-600">🏆 成就　稱號攻擊 <b class="text-rose-600">+${titleAtk}%</b><span class="font-normal text-slate-400">（拿到就累加，上限 30%）</span>${hidAtk ? `　隱藏王圖鑑 <b class="text-rose-600">+${hidAtk}%</b>` : ""}</p>
             ${TIERS.map(([tier, atk, style, list]) => `<details class="rounded-lg border p-1.5 ${style}" ${tier !== "史詩" || list.some(x => waiting.includes(x[0])) ? "open" : ""}><summary class="cursor-pointer text-[11px] font-bold">${tier}稱號　攻擊 +${atk}%　${list.filter(x => badges.includes(x[0])).length}/${list.length}</summary>
                 <div class="mt-1 space-y-1">${list.map(([key, name, p, about]) => badgeRow(key, name, about, `+${atk}%${p ? `<br><span class="text-amber-600">${p} P</span>` : ""}`, style)).join("")}</div></details>`).join("")}
             <div class="space-y-1"><p class="text-[11px] font-bold text-slate-600">一般成就　${ACHIEVEMENTS.filter(x => badges.includes(x[0])).length}/${ACHIEVEMENTS.length}</p>
@@ -257,7 +259,7 @@
                     <summary class="text-[11px] font-bold text-slate-600 cursor-pointer">${m + 1}月 ${name}　${n}/${ids.length}${n === ids.length ? `　🏅${award}` : ""}</summary>
                     <div class="grid grid-cols-4 gap-1 mt-1">${ids.map(cell).join("")}</div></details>`;
             }).join("")}
-            ${secret.length ? `<div class="rounded-lg border border-violet-300 bg-violet-50 p-1.5"><p class="text-[11px] font-bold text-violet-700">✨ 隱藏王</p><div class="grid grid-cols-4 gap-1 mt-1">${secret.map(cell).join("")}</div></div>` : ""}</div>`;
+            ${secret.length ? `<div class="rounded-lg border border-violet-300 bg-violet-50 p-1.5"><p class="text-[11px] font-bold text-violet-700">✨ 隱藏王<span class="font-normal text-slate-500">　打倒才掉碎片：稱號挑戰 1～3、第 5 週全班王 1～5，滿 20 解鎖；每隻 +200 P、攻擊 +3%</span></p><div class="grid grid-cols-4 gap-1 mt-1">${secret.map(cell).join("")}</div></div>` : ""}</div>`;
         const rewards = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">寶箱累積獎勵</p>
             <div class="grid grid-cols-3 gap-1">${PRIZES.map(([need, img, t, item]) => `<div class="rounded-lg border p-1 text-center ${d.trophies >= need ? "border-amber-400 bg-amber-50" : "border-slate-100 opacity-40 grayscale"}">${art(img, "h-8 mx-auto object-contain")}<div class="text-[10px] font-bold text-slate-600">${item}</div><div class="text-[10px] font-bold text-amber-600">+${chestCoins(need) - chestCoins(need - 1)} P</div><div class="text-[10px] text-slate-500">${d.trophies >= need ? "稱號：" + t : need + " 個寶箱"}</div></div>`).join("")}</div></div>`;
         let pick = "";
@@ -304,7 +306,7 @@
             if (!w.hp) return `<p class="text-xs text-slate-500">本週的王還沒出現（老師還沒派發項目）</p>`;
             const left = Math.max(w.hp - w.damage, 0), boss = monsterOf(w.weekStart);
             let foot;
-            if (w.claimed) foot = `<span class="text-emerald-600 font-bold">✅ 已領取 ${shardsOf((d.cards || []).find(c => c.week === w.weekStart))} 片碎片、${10 * shardsOf((d.cards || []).find(c => c.week === w.weekStart))} P</span>`;
+            if (w.claimed) foot = `<span class="text-emerald-600 font-bold">✅ 已領取 ${shardsOf((d.cards || []).find(c => c.week === w.weekStart))} 片碎片、${10 * shardsOf((d.cards || []).find(c => c.week === w.weekStart))} P${(h => h ? `、✨隱藏王碎片 ${h} 片` : "")(((d.cards || []).find(c => c.week === w.weekStart) || {}).hidden)}</span>`;
             else if (w.canClaim && !w.win) foot = `<button type="button" data-week="${w.weekStart}" class="gameClaim bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">🎁 領取寶箱</button>`;
             else if (w.canClaim) foot = `<button type="button" data-week="${w.weekStart}" class="gameClaim bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">🎁 領取寶箱</button>`;
             else if (locked) foot = `<span class="text-rose-600 font-bold">🔒 寶箱鎖住了：先把拖欠的項目補完</span>`;
@@ -335,7 +337,7 @@
                 <button type="button" class="trialReset bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg">重置</button></div>
             ${waiting.length ? `<button type="button" class="gameGoFeat w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🎉 有 ${waiting.length} 個成就可以領取！點我去領</button>` : ""}
             ${canUnlock ? `<button type="button" class="gameGoBook w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🔓 碎片湊滿了！可以解鎖新怪物</button>` : ""}
-            ${showHidden ? `<button type="button" class="gameGoHidden w-full rounded-xl border-2 border-violet-400 bg-violet-100 py-2 text-xs font-black text-violet-700">✨ 隱藏王挑戰${run ? "進行中" : won ? "勝利！去解鎖" : tickets.length ? "開啟了！" : ""}</button>` : ""}
+            ${showHidden ? `<button type="button" class="gameGoHidden w-full rounded-xl border-2 border-violet-400 bg-violet-100 py-2 text-xs font-black text-violet-700">✨ 隱藏王挑戰${run ? "進行中" : ready.length ? "　碎片滿了，去解鎖" : tickets.length ? "開啟了！" : ""}</button>` : ""}
             ${hero}
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into()}%"></div></div><p class="text-[10px] text-slate-500 mt-1">經驗值 ${d.xpInto} / ${d.xpNeed}${d.level >= 10 && !d.job ? `　<b class="text-rose-600">未轉職不升級，經驗只拿一半</b>` : ""}</p></div>
             <div data-sec="gear" class="space-y-2"><p class="text-[11px] font-bold text-slate-600">🪙 討伐幣 <b class="text-amber-600">${coins}</b> P　裝備攻擊 +${gearAtk(own)}%</p><div class="grid grid-cols-4 gap-1">${gear}</div><p class="text-[10px] text-slate-400">討伐幣從寶箱拿，1 片碎片＝10 P</p></div>
@@ -392,7 +394,7 @@
                 const hit = t.list[week][t.used[week] || 0];
                 if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生本週還沒有攻擊次數");
                 t.used[week] = (t.used[week] || 0) + 1;
-                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1) * (1 + TITLES.filter(x => (t.claimed || []).includes(x.key)).reduce((a, x) => a + x.atk, 0) / 100));   // 試玩買的裝備、轉職加成也算進傷害
+                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1) * (1 + TITLES.filter(x => (t.claimed || []).includes(x.key)).reduce((a, x) => a + x.atk, 0) / 100 + hidAtk / 100));   // 試玩買的裝備、轉職加成也算進傷害
                 t.dmg[week] = (t.dmg[week] || 0) + n;
                 const max = raw.hpMax, now = Math.max(raw.hpNow - t.dmg[week], 0), card = el.parentElement;
                 attack(el, [Object.assign({}, hit, { n })]);
@@ -480,11 +482,12 @@
             if (error) { alert("讀取失敗：" + error.message); hs.disabled = false; return; }
             const sample = !(data && data.length);   // 這位學生本週沒次數時，用 12 下範例讓老師看效果
             const swings = sample ? Array.from({ length: 12 }, (_, i) => ({ n: 60 + i % 3 * 20, kind: i % 5 ? "hit" : "crit" })) : data;
-            const free = HIDDEN.filter(i => !got[i]);
-            if (!fight && !free.length) return alert("隱藏王已經全部收集了");
-            const f = fight || { monster: free[Math.floor(Math.random() * free.length)], hp: HID_HP, dmg: 0 };
+            const free = HIDDEN.filter(i => !got[i] && (hidMap[i] || 0) < HIDDEN_NEED), partial = free.filter(i => hidMap[i]);
+            if (!live && !free.length) return alert("沒有可以挑戰的隱藏王（先去解鎖）");
+            const pool = partial.length ? partial : free;
+            const f = live ? fight : { monster: pool[Math.floor(Math.random() * pool.length)], hp: HID_HP, dmg: 0 };
             const max = 100 + 2 * d.level;
-            t.hidden = { fight: Object.assign({}, f), usedBadges: hid.usedBadges.concat(hs.dataset.badge), run: { used: 0, total: swings.length, myHp: max, maxHp: max, ended: false, swings } };
+            t.hidden = { shards: Object.assign({}, hidMap), fight: Object.assign({}, f), usedBadges: hid.usedBadges.concat(hs.dataset.badge), run: { used: 0, total: swings.length, myHp: max, maxHp: max, ended: false, swings } };
             redraw(real, sample ? "本週沒有攻擊次數，這裡用範例次數試玩" : "");
         };
         const ha = box.querySelector(".hidAttack");
@@ -493,23 +496,26 @@
             if (!isTeacherLoggedIn) {
                 const { data, error } = await sb.rpc("game_hidden_attack", { p_class: cls });
                 if (error) { alert(error.message); ha.disabled = false; return; }
-                return redraw(data, hitMsg(data.lastHit) + endMsg(data.hidden.run), data.lastHit);
+                const boss = hid.fight.monster, n = (data.hidden.shards[boss] || 0) - (hidMap[boss] || 0);
+                return redraw(data, hitMsg(data.lastHit) + (n > 0 ? `　🎉 打倒了！掉落 ${n} 片` : "") + endMsg(data.hidden.run), data.lastHit);
             }
             const r = t.hidden.run, f = t.hidden.fight, hit = Object.assign({}, r.swings[r.used]);
             f.dmg = Math.min(f.dmg + Number(hit.n), f.hp);
             hit.back = f.dmg < f.hp && Math.random() < BACK_RATE ? 15 + Math.floor(Math.random() * 16) : 0;
             r.used++; r.myHp = Math.max(r.myHp - hit.back, 0);
             r.ended = f.dmg >= f.hp || r.myHp <= 0 || r.used >= r.total;
-            redraw(real, hitMsg(hit) + endMsg(r), hit);
+            let drop = "";
+            if (f.dmg >= f.hp) { const n = hidDrop(); t.hidden.shards[f.monster] = (t.hidden.shards[f.monster] || 0) + n; drop = `　🎉 打倒了！掉落 ${n} 片`; }
+            redraw(real, hitMsg(hit) + drop + endMsg(r), hit);
         };
-        const hu = box.querySelector(".hidUnlock");
-        if (hu) hu.onclick = async () => {
+        box.querySelectorAll(".hidUnlock").forEach(hu => hu.onclick = async () => {
             hu.disabled = true;
-            if (isTeacherLoggedIn) { t.unlocked = (t.unlocked || []).concat({ monster: fight.monster, cost: 20, uni: 0, bucket: "1900-01-01" }); t.hidMsg = ""; panel = "book"; return draw(box, cls, real); }
-            const { data, error } = await sb.rpc("game_hidden_unlock", { p_class: cls });
+            const monster = Number(hu.dataset.monster);
+            if (isTeacherLoggedIn) { t.unlocked = (t.unlocked || []).concat({ monster, cost: 20, uni: 0, bucket: "1900-01-01" }); t.hidMsg = ""; panel = "book"; return draw(box, cls, real); }
+            const { data, error } = await sb.rpc("game_hidden_unlock", { p_class: cls, p_monster: monster });
             if (error) { alert(error.message); hu.disabled = false; return; }
             t.hidMsg = ""; panel = "book"; draw(box, cls, data);
-        };
+        });
         const goBook = box.querySelector(".gameGoBook");
         if (goBook) goBook.onclick = () => { panel = "book"; show(); box.querySelector('[data-sec="book"]').scrollIntoView({ behavior: "smooth", block: "start" }); };
         box.querySelectorAll(".gameUnlock").forEach(b => b.onclick = async () => {
@@ -591,7 +597,7 @@
             const all = i => `<div class="rounded-lg border border-slate-100 bg-white p-1 text-center">${monArt(i, "h-10 mx-auto object-contain")}<div class="text-[10px] text-slate-500">${MONSTERS[i]}</div></div>`;
             const month = new Date().getMonth();
             bookBox.innerHTML = THEMES.map(([name, award, ids], m) => `<div class="rounded-xl border p-2 ${m === month ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"}"><p class="text-xs font-bold text-slate-700 mb-1">${m + 1}月 ${name}${m === month ? "（本月）" : ""}<span class="font-normal text-slate-400">　稱號：${award}</span></p><div class="grid grid-cols-4 gap-1">${ids.map(all).join("")}</div></div>`).join("")
-                + `<div class="rounded-xl border border-violet-300 bg-violet-50 p-2"><p class="text-xs font-bold text-violet-700 mb-1">✨ 隱藏王（當月第 5 週隨機出現，20 片）</p><div class="grid grid-cols-3 gap-1">${HIDDEN.map(all).join("")}</div></div>`;
+                + `<div class="rounded-xl border border-violet-300 bg-violet-50 p-2"><p class="text-xs font-bold text-violet-700 mb-1">✨ 隱藏王（打倒才掉碎片：稱號挑戰 1～3、第 5 週全班王 1～5，滿 20 解鎖）</p><div class="grid grid-cols-3 gap-1">${HIDDEN.map(all).join("")}</div></div>`;
             tab.append(nav, bossBox, bookBox);
             const show = k => {
                 tab.dataset.hunt = k;
