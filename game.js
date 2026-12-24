@@ -327,10 +327,10 @@
                 <p class="rounded-lg bg-amber-100 px-2 py-1 text-center text-[11px] font-bold text-amber-700">🔥 ${i ? "上週" : "本週"}加成職業：${JOBS.find(j => j[0] === weekJob(w.weekStart))[1]}　${d.job === weekJob(w.weekStart) ? `　你的攻擊 +${w.jobPct || 3}%` : "　攻擊 +3～8%"}<span class="block font-normal">依前一週 KPI：100% +8%、90% +6%、80% +4%、其他 +3%${d.job ? "" : "（一轉後才有）"}</span></p>
                 <div class="gameBoss relative h-24 flex items-end justify-center cursor-pointer" data-hits='${JSON.stringify(w.hits || [])}'>${monArt(boss, "h-16 object-contain" + (left ? "" : " grayscale opacity-50"), "text-6xl")}</div>
                 <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="gameBar h-full bg-rose-500 transition-all duration-300" style="width:${left / w.hp * 100}%"></div></div>
-                ${w.attackOpen || (isTeacherLoggedIn && !i) ? (left && (w.swings || isTeacherLoggedIn)
-                    ? `<button type="button" data-week="${w.weekStart}" class="gameAttack w-full bg-rose-500 text-white font-black text-base py-3 rounded-xl active:scale-95">⚔️ 攻擊！（剩 ${w.swings ?? 0} 次${isTeacherLoggedIn ? "・試玩" : ""}）</button>`
-                    : left ? `<p class="text-center text-xs text-slate-500">攻擊次數用完了</p>` : "")
-                : !i && left ? `<p class="text-center text-xs text-slate-500">週六、日開放攻擊｜已累積 ${w.swings ?? 0} 次</p>` : ""}
+                ${w.attackOpen || (isTeacherLoggedIn && !i) ? (left && (w.swings || (isTeacherLoggedIn && !(t.used || {})[w.weekStart]))
+                    ? `<button type="button" data-week="${w.weekStart}" class="gameAttack w-full bg-rose-500 text-white font-black text-base py-3 rounded-xl active:scale-95">⚔️ 攻擊！${isTeacherLoggedIn ? "（試玩）" : ""}</button>`
+                    : left ? `<p class="text-center text-xs text-slate-500">${w.mine ? "本週已經攻擊過了" : "上週沒有完成項目，不能攻擊"}</p>` : "")
+                : !i && left ? `<p class="text-center text-xs text-slate-500">週六、日開放攻擊</p>` : ""}
                 <div class="flex justify-between items-center gap-2 text-xs"><span class="gameShare text-slate-500">你的貢獻 ${w.share}%</span>${w.mine ? foot : foot.replace("<span ", '<span data-nohit="1" ')}</div></div>`;
         }).join("");
         const list = locked ? `<div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700"><p class="font-bold">拖欠中 ${d.overdue.length} 項</p>${d.overdue.slice(0, 5).map(t =>
@@ -401,26 +401,31 @@
                     if (error) return alert("讀取失敗：" + error.message);
                     t.list[week] = data;
                 }
-                const hit = t.list[week][t.used[week] || 0];
-                if (!hit) return alert(t.list[week].length ? "這位學生的攻擊次數打完了" : "這位學生上週沒有完成項目，沒有攻擊次數");
-                t.used[week] = (t.used[week] || 0) + 1;
-                const n = Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1) * (t.job && !real.job && t.job === weekJob(week) ? 1 + (((real.weeks || []).find(x => x.weekStart === week) || {}).jobPct || 3) / 100 : 1) * (1 + TITLES.filter(x => (t.claimed || []).includes(x.key)).reduce((a, x) => a + x.atk, 0) / 100 + hidAtk / 100));   // 試玩買的裝備、轉職加成也算進傷害
-                t.dmg[week] = (t.dmg[week] || 0) + n;
-                const max = raw.hpMax, now = Math.max(raw.hpNow - t.dmg[week], 0), card = el.parentElement;
-                attack(el, [Object.assign({}, hit, { n })]);
-                card.querySelector(".gameHp").textContent = now ? `HP ${now} / ${max}` : "已打倒";
-                card.querySelector(".gameBar").style.width = `${now / max * 100}%`;
-                card.querySelector(".gameShare").textContent = `你的貢獻 ${trialShare(raw, t.dmg[week])}%`;
-                const nohit = card.querySelector("[data-nohit]");
-                if (nohit && nohit.textContent.startsWith("至少攻擊")) nohit.textContent = now ? "沒打倒也有寶箱，下週一、二領" : "王倒下了！";
-                b.textContent = `⚔️ 攻擊！（剩 ${t.list[week].length - t.used[week]} 次・試玩）`;
-                if (!now) { el.querySelector(".mon").classList.add("grayscale", "opacity-50"); b.remove(); }
+                const rest = t.list[week].slice(t.used[week] || 0);
+                if (!rest.length) return alert(t.list[week].length ? "這位學生已經攻擊過了，按「重置」可以重試" : "這位學生上週沒有完成項目，不能攻擊");
+                t.used[week] = t.list[week].length;
+                const hits = rest.map(hit => Object.assign({}, hit, { n: Math.round(Number(hit.n) * (1 + gearAtk(t.gear) / 100) * (t.job && !real.job ? 1.1 : 1) * (t.job && !real.job && t.job === weekJob(week) ? 1 + (((real.weeks || []).find(x => x.weekStart === week) || {}).jobPct || 3) / 100 : 1) * (1 + TITLES.filter(x => (t.claimed || []).includes(x.key)).reduce((a, x) => a + x.atk, 0) / 100 + hidAtk / 100)) }));   // 試玩買的裝備、轉職加成也算進傷害
+                const before = Math.max(raw.hpNow - (t.dmg[week] || 0), 0);
+                t.dmg[week] = (t.dmg[week] || 0) + hits.reduce((a, h) => a + h.n, 0);
+                const now = Math.max(raw.hpNow - t.dmg[week], 0), card = b.parentElement;
+                b.remove();
+                barrage(card, hits, before, raw.hpMax, () => {
+                    card.querySelector(".gameShare").textContent = `你的貢獻 ${trialShare(raw, t.dmg[week])}%`;
+                    const nohit = card.querySelector("[data-nohit]");
+                    if (nohit && nohit.textContent.startsWith("至少攻擊")) nohit.textContent = now ? "沒打倒也有寶箱，下週一、二領" : "王倒下了！";
+                    if (!now) el.querySelector(".mon").classList.add("grayscale", "opacity-50");
+                });
                 return;
             }
             b.disabled = true;
+            const before = d.weeks.find(w => w.weekStart === b.dataset.week);
             const { data, error } = await sb.rpc("game_attack", { p_class: cls, p_week: b.dataset.week });
             if (error) { alert(error.message); b.disabled = false; return; }
-            draw(box, cls, data);
+            const after = data.weeks.find(w => w.weekStart === b.dataset.week);
+            const hits = (after.hits || []).slice(0, before.swings).reverse();   // hits 是新到舊
+            const card = b.parentElement;
+            b.remove();
+            barrage(card, hits, before.hpNow, before.hpMax, () => draw(box, cls, data));
         });
         box.onclick = ev => { if (ev.target === box) close(); };
         const setHero = (look, job) => {
@@ -574,15 +579,29 @@
     function attack(el, hits) {
         const img = el.querySelector(".mon");
         if (!img || !el.animate) return;
+        const gap = Math.min(320, 3000 / hits.length);
         [...hits].reverse().forEach((h, i) => setTimeout(() => {
             if (!el.isConnected) return;
             const n = document.createElement("span");
             n.textContent = h.kind === "miss" ? "MISS" : h.kind === "crit" ? `暴擊 ${h.n}!` : h.n;
-            n.style.cssText = `position:absolute;bottom:40px;left:${35 + (i % 4) * 9}%;pointer-events:none;font-weight:900;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.45);font-size:${h.kind === "crit" ? 20 : 16}px;color:${h.kind === "miss" ? "#94a3b8" : h.kind === "crit" ? "#f97316" : "#ef4444"}`;
+            n.style.cssText = `position:absolute;bottom:40px;left:${35 + ((h.pos ?? i) % 4) * 9}%;pointer-events:none;font-weight:900;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.45);font-size:${h.kind === "crit" ? 20 : 16}px;color:${h.kind === "miss" ? "#94a3b8" : h.kind === "crit" ? "#f97316" : "#ef4444"}`;
             el.appendChild(n);
             n.animate([{ transform: "translateY(0)", opacity: 1 }, { transform: "translateY(-44px)", opacity: 0 }], { duration: 900, easing: "ease-out", fill: "forwards" }).onfinish = () => n.remove();
             if (h.kind !== "miss") img.animate([{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(5px)" }, { transform: "translateX(0)" }], { duration: 180 });
-        }, i * 320));
+        }, i * gap));
+    }
+
+    // 一次打完：傷害逐下跳出、血條跟著扣，全部播完才呼叫 done（hits 是舊到新）
+    function barrage(card, hits, hp, max, done) {
+        const el = card.querySelector(".gameBoss"), gap = Math.min(250, 3000 / Math.max(hits.length, 1));
+        hits.forEach((h, i) => setTimeout(() => {
+            if (!el.isConnected) return;
+            attack(el, [Object.assign({ pos: i }, h)]);
+            hp = Math.max(hp - (h.kind === "miss" ? 0 : h.n), 0);
+            card.querySelector(".gameHp").textContent = hp ? `HP ${hp} / ${max}` : "已打倒";
+            card.querySelector(".gameBar").style.width = `${hp / max * 100}%`;
+        }, i * gap));
+        setTimeout(() => { if (el.isConnected) done(); }, hits.length * gap + 900);
     }
 
     /* 老師端：冒險商城點數充值（收實體點數後記帳） */
