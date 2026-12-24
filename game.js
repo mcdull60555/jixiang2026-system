@@ -100,7 +100,7 @@
             page("🛡️", "裝備（用討伐幣 P 買）", [...GEAR.map(([lv, , name, price, atk]) => `${name}：Lv.${lv} 開放，${price} P，攻擊 +${atk}%`)]) +
             page("📖", "怪物圖鑑", ["每個月有 4 隻週王，寶箱會給當月的怪物碎片。", `湊滿 ${NEED} 片，按「解鎖」就能收進圖鑑；集滿一個月的 4 隻有稱號可以領。`, "多出來的碎片，可以用轉換器變成萬用碎片，補以前月份不夠的部分。"]) +
             page("✨", "隱藏王", ["每領到一個稀有、史詩或傳說稱號，可以單人挑戰 1 次。", "按攻擊會一次打完；王會回擊，你的血歸零就結束。王的血量會保留到下次。", `打倒才掉 1～3 片碎片，湊滿 ${HIDDEN_NEED} 片解鎖，得 200 P、攻擊 +3%。`, "每打倒一次，下一隻的血量會變多。", "每個月第 5 週是全班一起打隱藏王，打倒後開寶箱可多拿 1～5 片。"]) +
-            page("📋", "每週任務", [...Object.values(QUESTS).map(([, name, about]) => `${name}：${about}`), "每個任務 5 P，完成後要自己按「領」。", "週一重置，上週完成沒領的可以補領到週二。", "「準時達人」看老師審核通過的時間；「今日事今日畢」看你送出審核的時間。", "被退回待訂正的，隔一個上課日內補完重新送出，一樣算。", "還沒寫完就送出、被老師改成「未完成」的，那次送出不算。"]) +
+            page("📋", "每週任務", [...Object.values(QUESTS).map(([, name, about]) => `${name}：${about}`), "每個任務 5 P，完成後要自己按「領」。", "週一重置，上週完成沒領的可以補領到週二。", "「準時達人」看老師審核通過的時間；「今日事今日畢」看你送出審核的時間。", "被退回待訂正的，隔一個上課日內補完重新送出，一樣算。", "還沒寫完就送出、被老師改成「未完成」的，那次送出不算，每項再扣 5 P（最多扣到 0）。"]) +
             page("🏆", "成就和稱號", ["達成成就後，要自己按「領取」才拿得到 P、稱號和攻擊加成。", "稱號的攻擊加成會累加，掛哪一個都一樣。"]) +
             page("🛒", "商城和實體點數", ["上週 KPI 100% 可以拿 500 點；最早完成的前三名另外加 300／200／100 點。", "有以前的作業沒補完，就不發點數。", "想在商城買東西，先把實體點數交給老師充值。", "角色第一次選好後，要換角色或職業需要用道具。"]);
     };
@@ -421,6 +421,7 @@
             ${canUnlock ? `<button type="button" class="gameGoBook w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🔓 碎片湊滿了！可以解鎖新怪物</button>` : ""}
             ${showHidden ? `<button type="button" class="gameGoHidden w-full rounded-xl border-2 border-violet-400 bg-violet-100 py-2 text-xs font-black text-violet-700">✨ 隱藏王挑戰${run ? "進行中" : ready.length ? "　碎片滿了，去解鎖" : tickets.length ? "開啟了！" : ""}</button>` : ""}
             ${hero}
+            ${(real.penalties || []).length ? `<div class="rounded-xl border border-rose-300 bg-rose-50 p-2 text-[11px] text-rose-700"><p class="font-bold">⚠️ 沒寫就送出，扣 ${real.penalties.reduce((n, p) => n + p.coins, 0)} P（最近 7 天）</p>${real.penalties.slice(0, 5).map(p => `<p>・${escHtml_(p.date.slice(5))} ${escHtml_(p.title)}　−${p.coins} P</p>`).join("")}</div>` : ""}
             <button type="button" data-panel="guide" class="gameMenu w-full rounded-xl border-2 border-white bg-amber-50 py-2 text-xs font-black text-amber-800 shadow-sm">📔 冒險日誌（玩法說明）</button>
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into()}%"></div></div><p class="text-[10px] text-slate-500 mt-1">經驗值 ${d.xpInto} / ${d.xpNeed}${d.level >= 10 && !d.job ? `　<b class="text-rose-600">未轉職不升級，經驗只拿一半</b>` : ""}</p></div>
             <div data-sec="gear" class="space-y-2"><p class="text-[11px] font-bold text-slate-600">💰 討伐幣 <b class="text-amber-600">${coins}</b> P　裝備攻擊 +${gearAtk(own)}%</p><div class="grid grid-cols-4 gap-1">${gear}</div><p class="text-[10px] text-slate-400">討伐幣從寶箱拿，1 片碎片＝10 P</p></div>
