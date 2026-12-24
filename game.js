@@ -171,7 +171,14 @@
         const shardBar = `
             <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(shards / cost, 1) * 100}%"></div></div>
             <p class="text-[10px] text-slate-500 mt-1 mb-1">${queue.length ? "✨隱藏王" : ""}碎片 ${shards}/${cost}　碎片看貢獻和完成率</p>`;
-        const title = PRIZES.filter(p => d.trophies >= p[0]).pop();
+        // 稱號：集滿某月 4 隻＋寶箱累積；沒選過掛最高的寶箱稱號，選 '' 就不掛。老師試玩時全部開放預覽
+        const earned = THEMES.filter(th => th[2].every(i => got[i])).map(th => th[1]).concat(PRIZES.filter(p => d.trophies >= p[0]).map(p => p[2]));
+        const titles = isTeacherLoggedIn ? THEMES.map(th => th[1]).concat(PRIZES.map(p => p[2])) : earned;
+        const chosen = isTeacherLoggedIn && t.title !== undefined ? t.title : real.title;
+        const title = chosen === "" ? "" : titles.includes(chosen) ? chosen : (PRIZES.filter(p => d.trophies >= p[0]).pop() || [])[2] || "";
+        const titleBtn = (v, label) => `<button type="button" data-title="${v}" class="gameTitle rounded-lg border px-2 py-1.5 text-[11px] font-bold ${title === v ? "border-amber-400 bg-amber-100 text-amber-700" : "border-slate-200 bg-white text-slate-600"}">${label}</button>`;
+        const titlePick = `<p class="text-[11px] font-bold text-slate-600">🏅 選擇稱號${isTeacherLoggedIn ? `<span class="font-normal text-slate-400">　老師試玩：全部開放預覽</span>` : ""}</p>
+            <div class="flex flex-wrap gap-1">${titleBtn("", "不掛稱號")}${titles.map(n => titleBtn(n, n)).join("")}</div>`;
         const cell = i => `<div class="rounded-lg border border-slate-100 p-1 text-center">${monArt(i, "h-10 mx-auto object-contain" + (got[i] ? "" : " brightness-0 opacity-20"))}<div class="text-[10px] text-slate-500">${got[i] ? MONSTERS[i] : "？？？"}</div></div>`;
         const thisWeek = bossWeek((d.weeks || [])[0]?.weekStart || new Date().toISOString().slice(0, 10));
         const secret = HIDDEN.filter(i => got[i] || queue.includes(i) || (thisWeek.hidden && thisWeek.boss === i));
@@ -198,7 +205,8 @@
             <div class="grid grid-cols-[4.5rem_1fr_4.5rem] gap-2 items-center">
                 <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖", "怪物圖鑑")}</div>
                 <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
-                    ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title[2]}】</p>` : ""}</div>
+                    ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
+                    ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
                 <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div>
             <div class="mx-auto w-40 mt-2">${side("reward", "🎁" + dot, "寶箱累積獎勵")}</div></div>`;
@@ -263,6 +271,7 @@
             ${d.level >= 10 && !d.job ? `<div data-sec="job">${pick}</div>` : ""}
             <div data-sec="boss" class="space-y-2">${list}${weeks}</div>
             <div data-sec="shop">${shop}</div>
+            <div data-sec="title" class="space-y-2">${titlePick}</div>
             <div data-sec="book" class="space-y-3">${book}</div>
             <div data-sec="reward" class="space-y-2"><div class="rounded-lg bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-700">${(() => {
                 const now = (MULTS.find(m => d.level >= m[0]) || [1, 1])[1], next = [...MULTS].reverse().find(m => d.level < m[0]);
@@ -335,6 +344,13 @@
             if (job) { t.job = job; panel = ""; }
             draw(box, cls, real);
         };
+        box.querySelectorAll(".gameTitle").forEach(b => b.onclick = async () => {
+            if (isTeacherLoggedIn) { t.title = b.dataset.title; return draw(box, cls, real); }
+            b.disabled = true;
+            const { data, error } = await sb.rpc("game_set_title", { p_class: cls, p_title: b.dataset.title });
+            if (error) { alert(error.message); b.disabled = false; return; }
+            draw(box, cls, data);
+        });
         box.querySelectorAll(".gameLook").forEach(b => b.onclick = () => {
             if (confirm(`確定選「${b.dataset.look === "girl" ? "女生" : "男生"}」？選了就不能改，要換得用道具喔`)) setHero(b.dataset.look, null);
         });
