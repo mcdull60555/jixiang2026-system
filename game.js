@@ -279,16 +279,23 @@
                 <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("shop", "🛒", "商城")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div></div>`;
         const wal = d.wallet || { balance: 0, look: 0, job: 0 };
-        const shopRow = (item, name, about, price, ok, why, picker) => `<div class="rounded-lg border border-slate-200 p-2">
-            <div class="flex items-center gap-2">${itemIcon(item, "h-14 w-16")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span></span>
-            <button type="button" data-buy="${item}" data-name="${name}" data-price="${price}" ${ok && wal.balance >= price ? "" : "disabled"} class="gameBuy shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg ${ok && wal.balance >= price ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-400"}">${price} 點</button></div>
+        // 可一次買 1～99 個；上限同時看餘額與本週剩餘次數
+        const shopRow = (item, name, about, price, ok, why, picker, left = 99) => {
+            const max = Math.min(99, left, Math.floor(wal.balance / price)), can = ok && max >= 1;
+            const step = (v, label) => `<button type="button" data-step="${v}" class="gameStep h-8 w-8 rounded-lg border border-slate-200 bg-white text-base font-bold text-slate-600">${label}</button>`;
+            return `<div class="rounded-lg border border-slate-200 p-2">
+            <div class="flex items-center gap-2">${itemIcon(item, "h-14 w-16")}<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-700">${name}${wal[item] ? `　持有 ${wal[item]}` : ""}</span><span class="block text-[10px] text-slate-500">${ok ? about : why}</span><span class="block text-[11px] font-bold text-amber-600">${price} 點／個</span></span>
+            ${can ? "" : `<button type="button" disabled class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400">${price} 點</button>`}</div>
+            ${can ? `<div class="mt-2 flex items-center justify-end gap-1">${step(-1, "−")}<input type="number" inputmode="numeric" min="1" max="${max}" value="1" aria-label="${name}數量" class="gameQty h-8 w-14 rounded-lg border border-slate-200 text-center text-sm font-bold">${step(1, "＋")}
+                <button type="button" data-buy="${item}" data-name="${name}" data-price="${price}" class="gameBuy ml-1 h-8 min-w-[7rem] rounded-lg bg-amber-500 px-3 text-xs font-bold text-white">購買 ${price} 點</button></div>` : ""}
             ${ok && wal[item] ? `<div class="flex flex-wrap gap-1 mt-2">${picker}</div>` : ""}</div>`;
+        };
         const useBtn = (item, v, label) => `<button type="button" data-item="${item}" data-v="${v}" data-name="${label}" class="gameUse text-[11px] font-bold px-2 py-1 rounded-md bg-indigo-600 text-white">改成${label}</button>`;
         const other = look === "boy" ? ["girl", "女生"] : ["boy", "男生"];
         const shop = `<div class="space-y-1"><p class="text-[11px] font-bold text-slate-600">🛒 商城　餘額 <b class="text-amber-600">${wal.balance}</b> 點<span class="font-normal text-slate-400">（把實體點數交給老師充值）</span></p>
             ${shopRow("look", "角色變換卡", "男女角互換，限 Lv.10 以前使用", 2000, d.level < 10, "Lv.10 之後不能換角色", useBtn("look", other[0], other[1]))}
             ${shopRow("job", "轉職變更卡", "更換一轉職業", 5000, d.level >= 10 && !!d.job, "Lv.10 一轉之後才能使用", JOBS.filter(j => j[0] !== d.job).map(j => useBtn("job", j[0], j[1])).join(""))}
-            ${shopRow("converter", "萬用碎片轉換器", "多的碎片＋50 P 轉成萬用碎片，每週限買 5 個", 200, (wal.converterWeek || 0) < 5, "本週已買滿 5 個", "")}</div>`;
+            ${shopRow("converter", "萬用碎片轉換器", "多的碎片＋50 P 轉成萬用碎片，每週限買 5 個", 200, (wal.converterWeek || 0) < 5, "本週已買滿 5 個", "", 5 - (wal.converterWeek || 0))}</div>`;
         // 老師試玩的貢獻％：這位學生（原本＋試玩）傷害 ÷ 全班目前總傷害，只顯示、不存檔
         const trialShare = (raw, cut) => {
             const all = raw.hpMax - raw.hpNow;
@@ -435,11 +442,21 @@
             if (error) { alert(error.message); btn.disabled = false; return; }
             draw(box, cls, data);
         };
+        box.querySelectorAll(".gameQty").forEach(input => {
+            const row = input.parentElement, buy = row.querySelector(".gameBuy");
+            const set = v => {
+                const n = Math.min(Math.max(Math.floor(Number(v)) || 1, 1), Number(input.max));
+                input.value = n; buy.textContent = `購買 ${n * buy.dataset.price} 點`;
+            };
+            input.onchange = () => set(input.value);
+            input.oninput = () => { if (input.value) set(input.value); };
+            row.querySelectorAll(".gameStep").forEach(s => s.onclick = () => set(Number(input.value) + Number(s.dataset.step)));
+        });
         box.querySelectorAll(".gameBuy").forEach(b => b.onclick = () => {
-            const item = b.dataset.buy;
-            if (!confirm(`花 ${b.dataset.price} 點購買「${b.dataset.name}」？${item === "look" ? "\n到 Lv.10 之後就不能用了" : ""}`)) return;
-            if (isTeacherLoggedIn) { t.wallet.balance -= +b.dataset.price; t.wallet[item]++; if (item === "converter") t.wallet.converterWeek++; return draw(box, cls, real); }
-            shopCall("game_shop_buy", { p_class: cls, p_item: item }, b);
+            const item = b.dataset.buy, qty = Number(b.parentElement.querySelector(".gameQty").value) || 1, total = qty * b.dataset.price;
+            if (!confirm(`花 ${total} 點購買「${b.dataset.name}」× ${qty}？${item === "look" ? "\n到 Lv.10 之後就不能用了" : ""}`)) return;
+            if (isTeacherLoggedIn) { t.wallet.balance -= total; t.wallet[item] += qty; if (item === "converter") t.wallet.converterWeek += qty; return draw(box, cls, real); }
+            shopCall("game_shop_buy", { p_class: cls, p_item: item, p_qty: qty }, b);
         });
         box.querySelectorAll(".gameUse").forEach(b => b.onclick = () => {
             const item = b.dataset.item;
