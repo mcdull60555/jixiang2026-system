@@ -79,8 +79,23 @@
         document.body.style.overflow = on ? "hidden" : "";
     }
     // 頭像只顯示等級；遊戲入口「每週討伐」放在上週 KPI 卡右邊
-    // 入口按鈕提醒：碎片夠解鎖下一隻
-    const canUnlockEntry = d => (d.cards || []).reduce((n, c) => n + shardsOf(c), 0) - (d.spent || 0) >= NEED;
+    // 圖鑑要學生自己按「解鎖」：算出目前收集、碎片餘額、下一隻。規則要跟資料庫 private.game_next_monster 一致
+    const unlockState = (cards, unlocked, spent) => {
+        const got = {}, seen = new Set();
+        unlocked.forEach(m => got[m] = true);
+        let shards = 0, hidden, last;
+        cards.forEach(c => {
+            shards += shardsOf(c);
+            const b = bossWeek(c.week);
+            seen.add(b.month); last = b;
+            if (b.hidden && hidden === undefined && !got[b.boss]) hidden = b.boss;
+        });
+        shards = Math.max(shards - spent, 0);
+        const next = hidden !== undefined ? hidden
+            : last && [...(last.hidden ? [] : [last.boss]), ...THEMES[last.month][2], ...[...seen].flatMap(m => THEMES[m][2])].find(x => !got[x]);
+        const cost = hidden === undefined ? NEED : HIDDEN_NEED;
+        return { got, seen, shards, hidden, next, cost, ready: next !== undefined && shards >= cost };
+    };
     function setAvatar(box, d) {
         const av = document.getElementById("studentAvatarContainer");
         const last = document.getElementById("studentKpiLastCard");
@@ -108,7 +123,7 @@
             last.after(btn);
         }
         btn.parentElement.style.gridTemplateColumns = "minmax(0,1fr) minmax(0,1fr) auto";
-        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || canUnlockEntry(d) ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
+        btn.innerHTML = `<span class="block text-2xl leading-none">⚔️</span><span class="block mt-1 text-xs font-black leading-tight">每週<br class="sm:hidden">討伐</span>${d.weeks.some(w => w.canClaim) || (d.unclaimed || []).length || unlockState(d.cards || [], d.unlocked || [], d.spent || 0).ready ? `<span class="absolute -top-1 -right-1 text-base">🎁</span>` : ""}`;
         btn.onclick = () => { panel = ""; openSid = loggedInStudentId; showPanel(box); window.renderGameCard_(true); };
     }
     // 登出或換人時把視窗收掉
@@ -162,26 +177,14 @@
         if (!JOBS.some(j => j[0] === d.job)) d.job = null;
         const jobName = (JOBS.find(j => j[0] === d.job) || [0, "見習生"])[1];
         const look = d.look || "boy", mine = true;
-        // 圖鑑要學生自己按「解鎖」。下一隻的規則要跟資料庫 private.game_next_monster 一致
-        const got = {}, seen = new Set();
         const unlockedNow = isTeacherLoggedIn ? t.unlocked || [] : [];   // 老師試玩解鎖的
-        (real.unlocked || []).concat(unlockedNow.map(x => x.monster)).forEach(m => got[m] = true);
-        let shards = 0, hidden, last;
-        (d.cards || []).forEach(c => {
-            shards += shardsOf(c);
-            const b = bossWeek(c.week);
-            seen.add(b.month); last = b;
-            if (b.hidden && hidden === undefined && !got[b.boss]) hidden = b.boss;
-        });
-        shards = Math.max(shards - (real.spent || 0) - unlockedNow.reduce((n, x) => n + x.cost, 0), 0);
-        const nextMonster = hidden !== undefined ? hidden
-            : last && [...(last.hidden ? [] : [last.boss]), ...THEMES[last.month][2], ...[...seen].flatMap(m => THEMES[m][2])].find(x => !got[x]);
+        const { got, seen, shards, hidden, next: nextMonster, cost: unlockCost, ready: canUnlock } = unlockState(d.cards || [],
+            (real.unlocked || []).concat(unlockedNow.map(x => x.monster)), (real.spent || 0) + unlockedNow.reduce((n, x) => n + x.cost, 0));
         const queue = hidden === undefined ? [] : [hidden];
-        const open = Object.keys(got).length, cost = queue.length ? HIDDEN_NEED : NEED;
+        const open = Object.keys(got).length, cost = unlockCost;
         const shardBar = `
             <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.min(shards / cost, 1) * 100}%"></div></div>
             <p class="text-[10px] text-slate-500 mt-1 mb-1">${queue.length ? "✨隱藏王" : ""}碎片 ${shards}/${cost}　碎片看貢獻和完成率</p>`;
-        const canUnlock = nextMonster !== undefined && nextMonster !== null && shards >= cost;
         const unlockBtn = canUnlock ? `<button type="button" data-monster="${nextMonster}" data-cost="${cost}" class="gameUnlock w-full rounded-xl bg-amber-500 py-2 mb-1 text-xs font-black text-white">🔓 解鎖 ${MONSTERS[nextMonster]}（${cost} 片）</button>` : "";
         // 稱號由資料庫結算（real.badges）；拿到的攻擊加成全部累加（上限 30%），掛哪個不影響。老師試玩時稱號全部開放預覽
         // 成就要學生自己點「領取」才算拿到（P、稱號、攻擊）
