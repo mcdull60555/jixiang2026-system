@@ -8,6 +8,8 @@
         ["mage", "魔法師", "遠程屬性魔法輸出，擅長大範圍法術轟炸，群體刷怪效率極快。"],
         ["thief", "盜賊", "高攻速、高迴避的近戰刺客型角色，主打單體連擊與暴擊爆發。"],
         ["archer", "弓箭手", "遠程物理輸出，射程遠、攻速快。"]];
+    // 造型（整套換裝，只改外觀、不加攻擊）：圖放 assets/game/skin-代號-boy／girl.png。目前只有 GM 看得到
+    const SKINS = [["xmas", "聖誕造型"]];
     const art = (n, cls) => `<img src="assets/game/${n}.png?v=3" alt="" class="${cls}">`;
     // 0～15 原有圖；16～47 各月新王；48～53 隱藏王
     const MONSTERS = ["小青龍", "獨眼泡泡", "紅帽菇菇", "藍海章魚", "青苔石巨人", "火尾狐", "企鵝王", "魔法幽靈",
@@ -227,7 +229,7 @@
 
     /* GM 測試角色（老師端「討伐」）：依老師帳號存在 game_gm，換裝置可接續；不碰學生資料。
        新功能先用 real.gm 判斷，只讓 GM 看到；使用者確認後才拿掉判斷開放給學生 */
-    const gmFresh = () => ({ lv: 1, late: false, look: null, job: null, cards: [], gear: [], wallet: { balance: 100000, look: 0, job: 0, converter: 0, converterWeek: 0 } });
+    const gmFresh = () => ({ lv: 1, late: false, look: null, job: null, cards: [], gear: [], skin: null, wallet: { balance: 100000, look: 0, job: 0, converter: 0, converterWeek: 0 } });
     let gmQueue = Promise.resolve();   // 照順序存，避免舊資料蓋掉新的
     const gmSave = () => {
         const state = JSON.parse(JSON.stringify(trials[GM]));
@@ -365,10 +367,14 @@
         const side = (k, icon, label, extra) => `<button type="button" data-panel="${k}" class="gameMenu relative w-full rounded-xl border-2 py-2 bg-white/90 border-white text-slate-700 shadow-sm ${extra || ""}"><span class="block text-xl leading-none">${icon}</span><span class="block text-[11px] font-bold mt-1">${label}</span></button>`;
         const questDot = quests.some(q => q.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
         const dot = d.weeks.some(w => w.canClaim) || (d.ranks || []).some(r => r.canClaim) ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : "";
+        const skin = real.gm && SKINS.some(x => x[0] === t.skin) ? t.skin : "";
+        const jobArt = d.job ? `job-${d.job}-${look}` : "novice-" + look;
+        const skinPick = real.gm ? `<p class="text-[11px] font-bold text-slate-600">👕 換造型<span class="font-normal text-slate-400">　只改外觀，不影響攻擊力</span></p>
+            <div class="grid grid-cols-3 gap-1">${[["", "原本造型"]].concat(SKINS).map(([k, n]) => `<button type="button" data-skin="${k}" class="gameSkin rounded-lg border-2 p-1 ${skin === k ? "border-indigo-500 bg-indigo-50" : "border-slate-100"}">${art(k ? `skin-${k}-${look}` : jobArt, "h-24 w-full object-contain")}<span class="block text-[11px] font-bold text-slate-600">${n}</span></button>`).join("")}</div>` : "";
         const hero = `<div class="rounded-xl bg-gradient-to-b from-sky-100 to-lime-100 p-2">
             <div class="grid grid-cols-[4.5rem_1fr_4.5rem] gap-2 items-center">
-                <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖" + (canUnlock ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : ""), "怪物圖鑑")}${side("reward", "🎁" + dot, "寶箱獎勵")}</div>
-                <div class="text-center">${art(d.job ? `job-${d.job}-${look}` : "novice-" + look, "h-36 w-full object-contain")}
+                <div class="space-y-2">${side("gear", "🛡️", "裝備")}${side("book", "📖" + (canUnlock ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500"></span>` : ""), "怪物圖鑑")}${side("reward", "🎁" + dot, "寶箱獎勵")}${real.gm ? side("skin", "👕", "換造型") : ""}</div>
+                <div class="text-center">${art(skin ? `skin-${skin}-${look}` : jobArt, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
                     ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
                 <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("quest", "📋" + questDot, "週任務")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
@@ -474,6 +480,7 @@
             <div data-sec="shop">${shop}</div>
             <div data-sec="quest" class="space-y-1">${questSec}</div>
             <div data-sec="guide" class="space-y-2">${guideHtml()}</div>
+            ${real.gm ? `<div data-sec="skin" class="space-y-1">${skinPick}</div>` : ""}
             <div data-sec="title" class="space-y-2">${titlePick}</div>
             <div data-sec="feat" class="space-y-2">${feats}</div>
             <div data-sec="hidden">${showHidden ? hidSec : ""}</div>
@@ -562,6 +569,7 @@
             if (error) { alert(error.message); b.disabled = false; return; }
             draw(box, cls, data);
         });
+        box.querySelectorAll(".gameSkin").forEach(b => b.onclick = () => { t.skin = b.dataset.skin || null; draw(box, cls, real); });
         box.querySelectorAll(".gameLook").forEach(b => b.onclick = () => {
             if (confirm(`確定選「${b.dataset.look === "girl" ? "女生" : "男生"}」？選了就不能改，要換得用道具喔`)) setHero(b.dataset.look, null);
         });
