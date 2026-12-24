@@ -20,7 +20,7 @@
     // 還沒畫好圖的先用表情符號；圖放進 assets/game/mon-N.png 後把編號加進 HAS_ART
     const EMOJI = "🦁🧨🪙🧧🏮🍡🎆🦉🐰🐝🐌🐸🐑🐦🐳🦄🐉🍙🐢🐟🪨🦎🌋🐤🐇🥮🐱🌙🤖🪲🐶⏰🐲🦊🐋🦄🦌🦚";
     const emoji = [...new Intl.Segmenter().segment(EMOJI)].map(x => x.segment);
-    const HAS_ART = i => i < 52;
+    const HAS_ART = i => i < 54;
     // 商城商品圖示：角色變換卡＝男女角互換；轉職變更卡＝職業互換
     const itemIcon = (item, size) => {
         if (item === "converter") return `<span class="flex shrink-0 items-center justify-center rounded-xl border-2 border-violet-200 bg-gradient-to-br from-violet-100 to-amber-100 text-3xl ${size}">🧩✨</span>`;
