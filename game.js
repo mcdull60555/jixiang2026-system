@@ -231,14 +231,14 @@
         const hidBoss = hid.fight ? hid.fight.monster : null;
         const hidSec = `<div class="rounded-xl border-2 border-violet-300 bg-violet-50 p-3 space-y-2">
             <p class="text-xs font-black text-violet-700">✨ 隱藏王挑戰<span class="font-normal text-slate-500">　剩 ${tickets.length} 次挑戰機會</span></p>
-            ${hidBoss !== null ? `<div class="flex justify-between text-[11px] font-bold text-slate-700"><span>${MONSTERS[hidBoss]}</span><span>HP ${Math.max(hid.fight.hp - hid.fight.dmg, 0)} / ${hid.fight.hp}</span></div>
+            ${hidBoss !== null ? `<div class="flex justify-between text-[11px] font-bold text-slate-700"><span>${MONSTERS[hidBoss]}</span><span class="hidHp">HP ${Math.max(hid.fight.hp - hid.fight.dmg, 0)} / ${hid.fight.hp}</span></div>
                 <div class="gameHidden relative h-28 flex items-end justify-center">${monArt(hidBoss, "h-24 object-contain" + (won ? " grayscale opacity-50" : ""), "text-6xl")}</div>
                 ${bar(hid.fight.hp - hid.fight.dmg, hid.fight.hp, "bg-violet-600")}
                 <p class="text-[11px] text-slate-600">隱藏王碎片 <b class="text-violet-700">${hidMap[hidBoss] || 0} / 20</b><span class="text-slate-400">　打倒才掉 1～3 片</span></p>` : `<p class="text-center text-4xl">❓</p>`}
-            ${run ? `<div><p class="text-[11px] font-bold text-emerald-700 mb-0.5">❤️ 你的血量 ${run.myHp} / ${run.maxHp}</p>${bar(run.myHp, run.maxHp, "bg-emerald-500")}</div>` : ""}
+            ${run ? `<div><p class="meHp text-[11px] font-bold text-emerald-700 mb-0.5">❤️ 你的血量 ${run.myHp} / ${run.maxHp}</p>${bar(run.myHp, run.maxHp, "bg-emerald-500")}</div>` : ""}
             ${t.hidMsg ? `<p class="text-center text-xs font-bold text-slate-700">${t.hidMsg}</p>` : ""}
             ${ready.map(i => `<button type="button" data-monster="${i}" class="hidUnlock w-full rounded-xl bg-amber-500 py-3 text-sm font-black text-white">🔓 解鎖 ${MONSTERS[i]}（+200 P、攻擊 +3%）</button>`).join("")}
-            ${run ? `<button type="button" class="hidAttack w-full rounded-xl bg-violet-600 py-3 text-base font-black text-white active:scale-95">⚔️ 攻擊！（剩 ${run.total - run.used} 次）</button>`
+            ${run ? `<button type="button" class="hidAttack w-full rounded-xl bg-violet-600 py-3 text-base font-black text-white active:scale-95">⚔️ 攻擊！</button>`
                 : tickets.length ? `<button type="button" data-badge="${tickets[0]}" class="hidStart w-full rounded-xl bg-violet-600 py-3 text-sm font-black text-white">✨ 開戰（${live ? "接續上次" : "出現一隻隱藏王"}）</button>
                     <p class="text-[10px] text-slate-500">攻擊次數看上週完成的項目；王會回擊，血歸零就結束，王的血量會保留到下次。</p>`
                 : `<p class="text-center text-[11px] text-slate-500">再領一個稱號就能繼續挑戰</p>`}</div>`;
@@ -488,12 +488,7 @@
         const openHidden = () => { panel = "hidden"; show(); box.querySelector('[data-sec="hidden"]').scrollIntoView({ behavior: "smooth", block: "nearest" }); };
         const goHidden = box.querySelector(".gameGoHidden");
         if (goHidden) goHidden.onclick = openHidden;
-        const redraw = (data, msg, hit) => {
-            t.hidMsg = msg; panel = "hidden"; draw(box, cls, data);
-            const el = box.querySelector(".gameHidden");
-            if (hit && el) attack(el, [hit]);
-        };
-        const hitMsg = h => `你造成 ${h.n} 傷害${h.kind === "crit" ? "（暴擊！）" : h.kind === "miss" ? "（MISS）" : ""}${h.back ? `　<span class="text-rose-600">王回擊 -${h.back}</span>` : ""}`;
+        const redraw = (data, msg) => { t.hidMsg = msg; panel = "hidden"; draw(box, cls, data); };
         const endMsg = run => run.ended ? (run.myHp <= 0 ? "　💥 你被打倒了！" : "　本次挑戰結束") : "";
         const hs = box.querySelector(".hidStart");
         if (hs) hs.onclick = async () => {
@@ -515,23 +510,46 @@
             t.hidden = { shards: Object.assign({}, hidMap), fight: Object.assign({}, f), usedBadges: hid.usedBadges.concat(hs.dataset.badge), run: { used: 0, total: swings.length, myHp: max, maxHp: max, ended: false, swings } };
             redraw(real, sample ? "上週沒有完成項目，這裡用範例次數試玩" : "");
         };
+        // 一次打完：打到王倒下、自己血歸零或次數用完；逐下播放後再重畫
+        const hidBarrage = (hits, before, done) => {
+            const sec = box.querySelector('[data-sec="hidden"]'), el = sec.querySelector(".gameHidden"), gap = Math.min(300, 3600 / Math.max(hits.length, 1));
+            let boss = Math.max(before.fight.hp - before.fight.dmg, 0), me = before.run.myHp;
+            hits.forEach((h, i) => setTimeout(() => {
+                if (!el.isConnected) return;
+                attack(el, [Object.assign({ pos: i }, h)]);
+                boss = Math.max(boss - h.n, 0); me = Math.max(me - (h.back || 0), 0);
+                sec.querySelector(".hidHp").textContent = `HP ${boss} / ${before.fight.hp}`;
+                sec.querySelector(".h-full.bg-violet-600").style.width = `${boss / before.fight.hp * 100}%`;
+                sec.querySelector(".meHp").textContent = `❤️ 你的血量 ${me} / ${before.run.maxHp}${h.back ? `　王回擊 -${h.back}` : ""}`;
+                sec.querySelector(".h-full.bg-emerald-500").style.width = `${me / before.run.maxHp * 100}%`;
+            }, i * gap));
+            setTimeout(() => { if (el.isConnected) done(); }, hits.length * gap + 900);
+        };
+        const hitsMsg = hits => `共造成 ${hits.reduce((n, h) => n + h.n, 0)} 傷害（暴擊 ${hits.filter(h => h.kind === "crit").length}、MISS ${hits.filter(h => h.kind === "miss").length}）　<span class="text-rose-600">王回擊 -${hits.reduce((n, h) => n + (h.back || 0), 0)}</span>`;
         const ha = box.querySelector(".hidAttack");
         if (ha) ha.onclick = async () => {
             ha.disabled = true;
+            const before = { fight: Object.assign({}, hid.fight), run: Object.assign({}, hid.run) };
             if (!isTeacherLoggedIn) {
                 const { data, error } = await sb.rpc("game_hidden_attack", { p_class: cls });
                 if (error) { alert(error.message); ha.disabled = false; return; }
                 const boss = hid.fight.monster, n = (data.hidden.shards[boss] || 0) - (hidMap[boss] || 0);
-                return redraw(data, hitMsg(data.lastHit) + (n > 0 ? `　🎉 打倒了！掉落 ${n} 片` : "") + endMsg(data.hidden.run), data.lastHit);
+                ha.remove();
+                return hidBarrage(data.lastHits, before, () => redraw(data, hitsMsg(data.lastHits) + (n > 0 ? `　🎉 打倒了！掉落 ${n} 片` : "") + endMsg(data.hidden.run)));
             }
-            const r = t.hidden.run, f = t.hidden.fight, hit = Object.assign({}, r.swings[r.used]);
-            f.dmg = Math.min(f.dmg + Number(hit.n), f.hp);
-            hit.back = f.dmg < f.hp && Math.random() < BACK_RATE ? 15 + Math.floor(Math.random() * 16) : 0;
-            r.used++; r.myHp = Math.max(r.myHp - hit.back, 0);
-            r.ended = f.dmg >= f.hp || r.myHp <= 0 || r.used >= r.total;
+            const r = t.hidden.run, f = t.hidden.fight, hits = [];
+            while (r.used < r.total && r.myHp > 0 && f.dmg < f.hp) {
+                const hit = Object.assign({}, r.swings[r.used]);
+                f.dmg = Math.min(f.dmg + Number(hit.n), f.hp);
+                hit.back = f.dmg < f.hp && Math.random() < BACK_RATE ? 15 + Math.floor(Math.random() * 16) : 0;
+                r.used++; r.myHp = Math.max(r.myHp - hit.back, 0);
+                hits.push(hit);
+            }
+            r.ended = true;
             let drop = "";
             if (f.dmg >= f.hp) { const n = hidDrop(); t.hidden.shards[f.monster] = (t.hidden.shards[f.monster] || 0) + n; drop = `　🎉 打倒了！掉落 ${n} 片`; }
-            redraw(real, hitMsg(hit) + drop + endMsg(r), hit);
+            ha.remove();
+            hidBarrage(hits, before, () => redraw(real, hitsMsg(hits) + drop + endMsg(r)));
         };
         box.querySelectorAll(".hidUnlock").forEach(hu => hu.onclick = async () => {
             hu.disabled = true;
