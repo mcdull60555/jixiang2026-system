@@ -23,7 +23,7 @@
     const HAS_ART = i => i < 54;
     // 商城商品圖示：角色變換卡＝男女角互換；轉職變更卡＝職業互換
     const itemIcon = (item, size) => {
-        if (item === "converter") return `<span class="flex shrink-0 items-center justify-center rounded-xl border-2 border-violet-200 bg-gradient-to-br from-violet-100 to-amber-100 text-3xl ${size}">🧩✨</span>`;
+        if (item === "converter") return `<span class="flex shrink-0 items-center justify-center rounded-xl border-2 border-violet-200 bg-gradient-to-br from-violet-100 to-amber-100 text-2xl leading-none whitespace-nowrap overflow-hidden ${size}">🧩✨</span>`;
         const [a, b, bg] = item === "look" ? ["novice-boy", "novice-girl", "from-sky-100 to-pink-100 border-sky-200"] : ["job-sword-boy", "job-mage-girl", "from-amber-100 to-violet-100 border-amber-200"];
         const pic = n => `<img src="assets/game/${n}.png" alt="" class="h-full w-1/2 object-contain">`;
         return `<span class="relative flex shrink-0 items-center rounded-xl border-2 bg-gradient-to-br p-1 ${bg} ${size}">${pic(a)}${pic(b)}<span class="absolute -bottom-1 -right-1 rounded-full bg-white px-0.5 text-sm leading-tight shadow">🔄</span></span>`;
