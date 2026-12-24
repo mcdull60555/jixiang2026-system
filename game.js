@@ -48,10 +48,16 @@
     ];
     const HIDDEN = [48, 49, 50, 51, 52, 53];
     // weekStart＝週一。當月第 1～4 個週一是主題王；第 5 個週一是隱藏王（6 隻隨機，同一週大家看到同一隻）
+    // 當月 4 隻隨機排到 4 週、不重複（同年同月大家一樣）。要跟資料庫 private.game_month_order 一致
+    const monthOrder = (year, month) => {
+        let p = (Math.imul(year * 12 + month, 2654435761) >>> 16) % 24;
+        const left = THEMES[month][2].slice();
+        return [6, 2, 1, 1].map(f => { const i = Math.floor(p / f); p %= f; return left.splice(i, 1)[0]; });
+    };
     const bossWeek = week => {
         const d = new Date(week), month = d.getUTCMonth(), n = Math.floor((d.getUTCDate() - 1) / 7);
         const h = (Math.imul(Math.floor(d.getTime() / 6048e5), 2654435761) >>> 16) % HIDDEN.length;
-        return { month, hidden: n >= 4, boss: n >= 4 ? HIDDEN[h] : THEMES[month][2][n] };
+        return { month, hidden: n >= 4, boss: n >= 4 ? HIDDEN[h] : monthOrder(d.getUTCFullYear(), month)[n] };
     };
     const monsterOf = week => bossWeek(week).boss;
     const PRIZES = [[3, "prize-star", "見習勇者", "星星徽章"], [6, "prize-mask", "怪物獵人", "神祕面具"], [10, "prize-cape", "傳說英雄", "黃金披風"]];
@@ -220,11 +226,10 @@
             <div class="flex flex-wrap gap-1">${titleBtn("", "不掛稱號")}${titles.map(n => titleBtn(n, n)).join("")}</div>`;
         const cell = i => `<div class="rounded-lg border border-slate-100 p-1 text-center">${monArt(i, "h-10 mx-auto object-contain" + (got[i] ? "" : " brightness-0 opacity-20"))}<div class="text-[10px] text-slate-500">${got[i] ? MONSTERS[i] : "？？？"}</div></div>`;
         const thisWeek = bossWeek((d.weeks || [])[0]?.weekStart || new Date().toISOString().slice(0, 10));
-        const secret = HIDDEN.filter(i => got[i] || queue.includes(i) || (thisWeek.hidden && thisWeek.boss === i));
+        const secret = HIDDEN;
         const book = `<div><p class="text-[11px] font-bold text-slate-600 mb-1">怪物圖鑑　已收集 ${open} 隻</p>${shardBar}
             ${THEMES.map(([name, award, ids], m) => {
                 const n = ids.filter(i => got[i]).length, now = m === thisWeek.month;
-                if (!now && !seen.has(m)) return "";
                 return `<details class="rounded-lg border ${n === ids.length ? "border-amber-400 bg-amber-50" : "border-slate-200"} p-1.5 mb-1"${now ? " open" : ""}>
                     <summary class="text-[11px] font-bold text-slate-600 cursor-pointer">${m + 1}月 ${name}　${n}/${ids.length}${n === ids.length ? `　🏅${award}` : ""}</summary>
                     <div class="grid grid-cols-4 gap-1 mt-1">${ids.map(cell).join("")}</div></details>`;
