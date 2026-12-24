@@ -1,0 +1,3 @@
+-- 上週發點只統計到「本週二」結束（遊戲日界線 05:00）；週二之後才補完成的進度不算進發點名單
+-- 已套用到正式資料庫（migration: points_cutoff_tuesday）；函式內容為 private.game_points_rows
+-- 差異：k 區塊的 done／finished 只計 done_at 的遊戲日 <= 上週一 + 8 天（本週二）的項目
