@@ -273,6 +273,7 @@
         btn.disabled = false;
         if (error) return alert("GM 角色讀取失敗：" + error.message);
         trials[GM] = Object.assign(gmFresh(), data || {});
+        delete trials[GM].hidMsg;   // 上次的戰鬥結果不留到下次打開
         panel = ""; openSid = GM;
         draw(box, "", gmState(trials[GM]));
     }
@@ -321,7 +322,7 @@
         // 成就要學生自己點「領取」才算拿到（P、稱號、攻擊）
         const mineNow = isTeacherLoggedIn ? t.claimed || [] : [];
         const badges = (real.badges || []).concat(mineNow);
-        const waiting = (real.unclaimed || []).concat(isTeacherLoggedIn && t.unlock ? ["week4", "a_day"].filter(k => !(real.badges || []).includes(k) && !(real.unclaimed || []).includes(k)) : []).filter(k => !mineNow.includes(k));
+        const waiting = (real.unclaimed || []).concat(isTeacherLoggedIn ? (t.trial || []).filter(k => !(real.badges || []).includes(k) && !(real.unclaimed || []).includes(k)) : []).filter(k => !mineNow.includes(k));
         const earned = TITLES.filter(x => badges.includes(x.key)).map(x => x.name);
         const titles = isTeacherLoggedIn ? TITLES.map(x => x.name) : earned;
         const chosen = isTeacherLoggedIn && t.title !== undefined ? t.title : real.title;
@@ -334,7 +335,7 @@
         const bar = (v, max, color) => `<div class="h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${color}" style="width:${Math.max(v / max * 100, 0)}%"></div></div>`;
         const hidBoss = hid.fight ? hid.fight.monster : null;
         const hidSec = `<div class="rounded-xl border-2 border-violet-300 bg-violet-50 p-3 space-y-2">
-            <p class="text-xs font-black text-violet-700">✨ 隱藏王挑戰<span class="font-normal text-slate-500">　剩 ${tickets.length} 次挑戰機會</span></p>
+            <p class="text-xs font-black text-violet-700">✨ 隱藏王挑戰<span class="font-normal text-slate-500">　剩 ${tickets.length} 次挑戰機會</span><button type="button" class="hidClose float-right rounded-lg bg-white border border-violet-300 px-2 py-0.5 text-[11px] font-bold text-violet-700">✕ 關閉</button></p>
             ${hidBoss !== null ? `<div class="flex justify-between text-[11px] font-bold text-slate-700"><span>${MONSTERS[hidBoss]}</span><span class="hidHp">HP ${Math.max(hid.fight.hp - hid.fight.dmg, 0)} / ${hid.fight.hp}</span></div>
                 <div class="gameHidden relative h-28 flex items-end justify-center">${monArt(hidBoss, "h-24 object-contain" + (won ? " grayscale opacity-50" : ""), "text-6xl")}</div>
                 ${bar(hid.fight.hp - hid.fight.dmg, hid.fight.hp, "bg-violet-600")}
@@ -667,7 +668,10 @@
         box.querySelectorAll(".gameClaim, .trialClaim").forEach(b => b.onclick = tryClaim);
         const openHidden = () => { panel = "hidden"; show(); box.querySelector('[data-sec="hidden"]').scrollIntoView({ behavior: "smooth", block: "nearest" }); };
         const goHidden = box.querySelector(".gameGoHidden");
-        if (goHidden) goHidden.onclick = openHidden;
+        const closeHidden = () => { panel = ""; t.hidMsg = ""; draw(box, cls, real); };
+        if (goHidden) goHidden.onclick = () => panel === "hidden" ? closeHidden() : openHidden();
+        const hc = box.querySelector(".hidClose");
+        if (hc) hc.onclick = closeHidden;
         const redraw = (data, msg) => { t.hidMsg = msg; panel = "hidden"; draw(box, cls, data); };
         const endMsg = run => run.ended ? (run.myHp <= 0 ? "　💥 你被打倒了！" : "　本次挑戰結束") : "";
         const hs = box.querySelector(".hidStart");
@@ -766,7 +770,12 @@
             draw(box, cls, data);
         });
         const unlock = box.querySelector(".trialUnlock");
-        if (unlock) unlock.onclick = () => { t.unlock = true; draw(box, cls, real); };
+        if (unlock) unlock.onclick = () => {
+            const next = TIERS.flatMap(x => x[3]).concat(ACHIEVEMENTS).map(x => x[0]).filter(k => !badges.includes(k) && !waiting.includes(k)).slice(0, 2);
+            if (!next.length && !waiting.length) return alert("成就都解鎖過了，按「重置」可以重測");
+            t.trial = (t.trial || []).concat(next); panel = "feat"; draw(box, cls, real);
+            box.querySelector('[data-sec="feat"]').scrollIntoView({ behavior: "smooth", block: "start" });
+        };
         const boost = box.querySelector(".trialBoost");
         if (boost) boost.onclick = () => { t.boost = true; draw(box, cls, real); };
         const reset = box.querySelector(".trialReset");
