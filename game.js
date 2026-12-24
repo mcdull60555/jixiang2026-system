@@ -225,10 +225,17 @@
 
     const trials = {};   // 老師試玩紀錄：重新整理就清掉（GM 角色另外存在這台裝置）
 
-    /* GM 測試角色（老師端「討伐」）：資料全在這台裝置上，不寫資料庫、不影響學生。
+    /* GM 測試角色（老師端「討伐」）：依老師帳號存在 game_gm，換裝置可接續；不碰學生資料。
        新功能先用 real.gm 判斷，只讓 GM 看到；使用者確認後才拿掉判斷開放給學生 */
     const gmFresh = () => ({ lv: 1, late: false, look: null, job: null, cards: [], gear: [], wallet: { balance: 100000, look: 0, job: 0, converter: 0, converterWeek: 0 } });
-    const gmSave = () => { try { localStorage.setItem("gmHero", JSON.stringify(trials[GM])); } catch (e) { } };
+    let gmQueue = Promise.resolve();   // 照順序存，避免舊資料蓋掉新的
+    const gmSave = () => {
+        const state = JSON.parse(JSON.stringify(trials[GM]));
+        gmQueue = gmQueue.then(async () => {
+            const { error } = await sb.rpc("game_gm_save", { p_state: state });
+            if (error) console.warn("game_gm_save", error.message);
+        }).catch(e => console.warn("game_gm_save", e));
+    };
     const gmState = t => {
         const now = new Date(Date.now() + 3 * 36e5);   // 台灣時間、凌晨 5 點換日
         now.setUTCDate(now.getUTCDate() - (now.getUTCDay() + 6) % 7);
@@ -245,12 +252,15 @@
         const kind = i % 7 === 6 ? "miss" : i % 4 === 3 ? "crit" : "hit";
         return { kind, n: kind === "miss" ? 0 : Math.round(50 * (1 + Math.min(lv * 0.02, 0.5)) * (kind === "crit" ? 1.8 : 1) * (0.85 + Math.random() * 0.3)) };
     });
-    function openGm() {
-        const box = document.getElementById("gameCard");
+    async function openGm(ev) {
+        const box = document.getElementById("gameCard"), btn = ev.currentTarget;
         if (!box || !isTeacherLoggedIn) return;
-        let saved = {};
-        try { saved = JSON.parse(localStorage.getItem("gmHero")) || {}; } catch (e) { }
-        trials[GM] = Object.assign(gmFresh(), saved);
+        btn.disabled = true;
+        await gmQueue;   // 剛才的進度先存完再讀
+        const { data, error } = await sb.rpc("game_gm_load");
+        btn.disabled = false;
+        if (error) return alert("GM 角色讀取失敗：" + error.message);
+        trials[GM] = Object.assign(gmFresh(), data || {});
         panel = ""; openSid = GM;
         draw(box, "", gmState(trials[GM]));
     }
@@ -443,7 +453,7 @@
         box.innerHTML = `<div class="bg-white rounded-xl p-3 sm:p-4 shadow-xl space-y-3 max-w-md mx-auto">
             <div class="flex justify-between items-center gap-2"><h3 class="font-bold text-slate-800 text-sm sm:text-base"><span class="block text-[10px] text-rose-600 leading-none">每週討伐</span>⚔️ ${jobName} Lv.${d.level}</h3><button type="button" data-panel="shop" class="gameMenu ml-auto shrink-0 rounded-xl border-2 border-white bg-slate-100 px-2 py-1 text-slate-700"><span class="block text-base leading-none">🛒</span><span class="block text-[10px] font-bold">商城</span></button><span class="text-xs font-bold text-amber-600 text-right">🎁 寶箱 ${d.trophies}<br>💰 ${coins} P</span><button type="button" class="gameClose w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button></div>
             ${isTeacherLoggedIn ? `<div class="rounded-lg bg-indigo-50 border border-indigo-200 p-2 text-[11px] text-indigo-700">
-                <p class="font-bold mb-1">${real.gm ? "🛠️ GM 測試角色：只存在這台裝置，不影響學生" : "老師試玩：不會存檔，不影響學生"}</p>
+                <p class="font-bold mb-1">${real.gm ? "🛠️ GM 測試角色：跟著老師帳號同步，不影響學生" : "老師試玩：不會存檔，不影響學生"}</p>
                 ${real.gm ? `<p class="mb-1">等級 ${[1, 5, 10, 15, 20].map(n => `<button type="button" data-lv="${n}" class="gmLv border rounded-lg px-2 py-1 mr-1 font-bold ${t.lv === n ? "bg-indigo-600 text-white border-indigo-600" : "bg-white border-indigo-200"}">${n}</button>`).join("")}</p>
                 <button type="button" class="gmLate bg-white border border-indigo-200 font-bold px-3 py-1.5 rounded-lg mr-1 mb-1">${t.late ? "🔓 解除拖欠" : "🔒 模擬拖欠"}</button>` : ""}
                 <button type="button" class="trialClaim bg-amber-500 text-white font-bold px-3 py-1.5 rounded-lg mr-1">🎁 試開寶箱</button>
@@ -520,6 +530,7 @@
                 const now = Math.max(raw.hpNow - t.dmg[week], 0), card = b.parentElement;
                 b.remove();
                 barrage(card, hits, before, raw.hpMax, () => {
+                    if (real.gm) gmSave();
                     card.querySelector(".gameShare").textContent = `你的貢獻 ${trialShare(raw, t.dmg[week])}%`;
                     const nohit = card.querySelector("[data-nohit]");
                     if (nohit && nohit.textContent.startsWith("至少攻擊")) nohit.textContent = now ? "沒打倒也有寶箱，下週一、二領" : "王倒下了！";
@@ -790,7 +801,7 @@
             const gmBox = document.createElement("div");
             gmBox.id = "huntGm";
             gmBox.className = "rounded-xl border border-slate-200 bg-white p-4 text-center space-y-2";
-            gmBox.innerHTML = `<p class="text-sm font-bold text-slate-700">🛠️ GM 測試角色</p><p class="text-[11px] text-slate-500">新功能或修改會先在這個角色上測試，確認後才開放給學生。<br>資料只存在這台裝置，不影響學生、排行與王血量。</p>
+            gmBox.innerHTML = `<p class="text-sm font-bold text-slate-700">🛠️ GM 測試角色</p><p class="text-[11px] text-slate-500">新功能或修改會先在這個角色上測試，確認後才開放給學生。<br>用同一個老師帳號登入，換裝置會接續進度。不影響學生、排行與王血量。</p>
                 <button type="button" class="rounded-xl bg-rose-500 px-6 py-3 text-base font-black text-white">⚔️ 進入 GM 角色</button>`;
             gmBox.querySelector("button").onclick = openGm;
             tab.append(nav, bossBox, rankBox, bookBox, gmBox);
