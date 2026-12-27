@@ -246,7 +246,7 @@
             if (error) console.warn("game_gm_save", error.message);
         }).catch(e => console.warn("game_gm_save", e));
     };
-    let gmShop = {};
+    let gmShop = {}, gmBoard = {};
     const gmState = t => {
         const now = new Date(Date.now() + 3 * 36e5);   // 台灣時間、凌晨 5 點換日
         now.setUTCDate(now.getUTCDate() - (now.getUTCDay() + 6) % 7);
@@ -270,6 +270,7 @@
         await gmQueue;   // 剛才的進度先存完再讀
         const { data, error } = await sb.rpc("game_gm_load");
         gmShop = ((await sb.rpc("game_shop_settings_get")).data || {}).items || {};
+        gmBoard = Object.fromEntries(((await sb.rpc("game_boss_overview")).data || []).map(w => [w.weekStart, w]));
         btn.disabled = false;
         if (error) return alert("GM 角色讀取失敗：" + error.message);
         trials[GM] = Object.assign(gmFresh(), data || {});
@@ -479,7 +480,7 @@
                     : left ? `<p class="text-center text-xs text-slate-500">${w.mine ? "本週已經攻擊過了" : "上週沒有完成項目，不能攻擊"}</p>` : "")
                 : !i && left ? `<p class="text-center text-xs text-slate-500">週六、日開放攻擊</p>` : ""}
                 <div class="flex justify-between items-center gap-2 text-xs"><span class="gameShare text-slate-500">你的貢獻 ${w.share}%</span>${w.mine ? foot : foot.replace("<span ", '<span data-nohit="1" ')}</div>
-                ${rankLine ? `<div class="text-center text-[11px] font-bold text-amber-700">${rankLine}</div>` : ""}</div>`;
+                ${rankLine ? `<div class="text-center text-[11px] font-bold text-amber-700">${rankLine}</div>` : ""}${real.gm && gmBoard[w.weekStart] ? rankTable(gmBoard[w.weekStart], true) : ""}</div>`;
         }).join("");
         const list = locked ? `<div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700"><p class="font-bold">拖欠中 ${d.overdue.length} 項</p>${d.overdue.slice(0, 5).map(t =>
             `<p>・${escHtml_(t.date.slice(5))} ${escHtml_(t.subject)} ${escHtml_(t.title)}${t.status === "待訂正" ? "（待訂正）" : ""}</p>`).join("")}${d.overdue.length > 5 ? "<p>…</p>" : ""}</div>` : "";
@@ -815,10 +816,11 @@
     }
 
     // 週末打王排行：前三名多一個加碼寶箱
-    const rankTable = w => `<div class="border-t border-slate-100 pt-2 space-y-1">
+    // mask：學生看的版本，名字中間遮起來
+    const rankTable = (w, mask) => `<div class="border-t border-slate-100 pt-2 space-y-1">
         <p class="text-xs font-bold text-slate-700">🏅 打王排行<span class="font-normal text-slate-400">　${w.final ? "最終名次" : "目前名次，週日結束才確定"}・前三名多一個寶箱</span></p>
         ${(w.ranking || []).length ? w.ranking.map(r => `<div class="flex items-center gap-2 rounded-lg px-2 py-1 text-[11px] ${r.shards ? "bg-amber-50 font-bold" : ""}">
-            <span class="w-6 text-center">${["🥇", "🥈", "🥉"][r.rank - 1] || r.rank}</span><span class="min-w-0 flex-1 text-slate-700">${escHtml_(r.name)}</span><span class="text-slate-500">傷害 ${r.dmg}</span>
+            <span class="w-6 text-center">${["🥇", "🥈", "🥉"][r.rank - 1] || r.rank}</span><span class="min-w-0 flex-1 text-slate-700">${escHtml_(mask ? r.name.replace(/^(.)(.)/, "$1○") : r.name)}</span><span class="text-slate-500">傷害 ${r.dmg}</span>
             <span class="w-24 text-right text-amber-700">${r.shards ? `+${r.shards} 片 ${5 * r.shards} P${r.claimed ? "（已領）" : ""}` : ""}</span></div>`).join("") : `<p class="text-[11px] text-slate-400">還沒有人出手</p>`}</div>`;
 
     /* 老師端：冒險商城點數充值（收實體點數後記帳） */
