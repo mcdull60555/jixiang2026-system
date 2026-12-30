@@ -6271,12 +6271,22 @@ window.ExamUI = (function () {
                 old: sheets.find(x => x.grade === G.grade && x.start === start && x.end === end) };
         };
         const buildTests = (G, match) => {
+            // 同一份成績單裡，科目、單元、類型一樣但考試日期不同的測驗：分開成不同的測驗。
+            // 日期最早的維持原名稱，其餘的在單元後面加上日期，例如「U8（12/12）」，這樣診斷表會分成不同列。
+            const baseOf = r => [r.subject, r.unit, r.type].join("|");
+            const dates = new Map();
+            G.rows.forEach(r => { if (!match.get(r.name)) return; const k = baseOf(r); if (!dates.has(k)) dates.set(k, new Set()); dates.get(k).add(r.date || ""); });
+            const first = new Map([...dates].map(([k, set]) => [k, [...set].sort((x, y) => (x || "9999").localeCompare(y || "9999"))[0]]));
+            const md = d => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(d || ""); return m ? `${+m[1]}/${+m[2]}` : ""; };
             const tests = new Map();
             G.rows.forEach(r => {
                 const sid = match.get(r.name); if (!sid) return;
-                const k = [r.subject, r.unit, r.type].join("|");
-                if (!tests.has(k)) tests.set(k, { subject: r.subject, unit: r.unit, type: r.type, date: r.date || "", scores: [] });
-                tests.get(k).scores.push({ student_id: sid, score: r.score, mark: r.mark, makeup: r.makeup });
+                const base = baseOf(r), multi = dates.get(base).size > 1, plain = !multi || (r.date || "") === first.get(base);
+                const unit = plain ? r.unit : `${r.unit}（${md(r.date) || "另一天"}）`;
+                const k = [r.subject, unit, r.type].join("|");
+                if (!tests.has(k)) tests.set(k, { subject: r.subject, unit, type: r.type, date: r.date || "", scores: [] });
+                const T = tests.get(k), i = T.scores.findIndex(x => x.student_id === sid), row = { student_id: sid, score: r.score, mark: r.mark, makeup: r.makeup };
+                if (i >= 0) T.scores[i] = row; else T.scores.push(row);   // 同一人同一場重複列：以最後一列為準，不會卡住匯入
             });
             return [...tests.values()];
         };
