@@ -6146,17 +6146,23 @@ window.ExamUI = (function () {
     const norm = s => String(s).replace(/\s/g, "");
 
     /* ---------- 補考名單（獨立分頁） ---------- */
+    function miniToast(msg) {   // 簡短提示，不需要按確定，約 2 秒自動消失
+        const t = document.createElement("div");
+        t.textContent = "✓ " + msg;
+        t.style.cssText = "position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:99999;background:#166534;color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:92vw;text-align:center";
+        document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+    }
     async function makeup(box, api) {
         style();
         // 補考名單：已登記、還沒有補考成績的人。補考成績匯入後會自動消失
         let mkCard = "", shown = [];
         try {
             const KEEP = 5 * 86400000, now = Date.now();
-            // 還沒補考的在上面；已輸入補考成績的先保留 5 天（可修改），之後自動移出
+            // 還沒補考的在上面（其中未發補考卷的更上面）；已輸入補考成績的先保留 5 天（可修改），之後自動移出
             // 缺考（absent）：第一次沒考，輸入的分數算他的成績；成績（含缺考補考後）未達標才有一次補考（makeup）
             const isDone = m => m.kind === "absent" ? m.score != null : m.makeup != null;
             const pend = (api.listMakeups ? await api.listMakeups() : []).filter(m => !isDone(m) || (m.scoredAt && now - new Date(m.scoredAt) < KEEP))
-                .sort((a, b) => isDone(a) - isDone(b) || tname(a).localeCompare(tname(b), "zh-Hant", { numeric: true }) || a.name.localeCompare(b.name, "zh-Hant") || String(a.createdAt).localeCompare(String(b.createdAt)));   // 依測驗名稱由上往下排
+                .sort((a, b) => isDone(a) - isDone(b) || (!!a.paperAt - !!b.paperAt) || tname(a).localeCompare(tname(b), "zh-Hant", { numeric: true }) || a.name.localeCompare(b.name, "zh-Hant") || String(a.createdAt).localeCompare(String(b.createdAt)));   // 依測驗名稱由上往下排
             shown = pend;
             const nTodo = pend.filter(m => !isDone(m)).length, nDone = pend.length - nTodo;
             if (api.onMakeupCount) api.onMakeupCount(nTodo);
@@ -6164,13 +6170,17 @@ window.ExamUI = (function () {
             if (!pend.length && api.listMakeups) mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip mute">0 人次</span></div><p class="ex-muted">目前沒有人登記補考。學生在成績單登記後，會列在這裡。</p></div>`;
             if (pend.length) {
                 mkCard = `<div class="ex-card"><div class="ex-row ex-head"><h3>補考名單</h3><span class="ex-chip ${nTodo ? "warn" : "mute"}">${nTodo} 人次待補考</span>${nDone ? `<span class="ex-chip ok">${nDone} 人次已補考（保留 5 天）</span>` : ""}</div>
+                  <div class="ex-row mk-filter" style="margin:6px 0;gap:8px;flex-wrap:wrap;align-items:center"><span class="ex-muted">篩選</span>
+                    <select class="mk-f-stu" aria-label="篩選學生" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px"><option value="">全部學生</option>${[...new Map(pend.map(m => [m.studentId, m.name]))].sort((a, b) => a[1].localeCompare(b[1], "zh-Hant")).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("")}</select>
+                    <select class="mk-f-test" aria-label="篩選測驗" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px"><option value="">全部測驗</option>${[...new Set(pend.map(m => tname(m)))].sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true })).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select>
+                    <button class="ex-btn sm mk-f-clr" style="display:none">清除篩選</button><span class="ex-muted mk-f-n"></span></div>
                   <div class="ex-scroll"><table><thead><tr><th class="l">學生</th><th>測驗</th><th>原成績</th><th>登記日</th><th>KPI</th>${api.setPaper ? "<th>已發補考卷</th>" : ""}<th>補考成績</th></tr></thead><tbody>
                   ${pend.map((m, mi) => {
                       const absent = m.kind === "absent", k = api.studentKpi ? api.studentKpi(m.studentId) : null;
                       const low = !absent && k && k.total > 0 && Math.round(k.completed * 100 / k.total) < minRate;
                       const d = new Date(m.createdAt).toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", timeZone: "Asia/Taipei" });
                       const done = isDone(m), left = done ? Math.max(1, Math.ceil((new Date(m.scoredAt).getTime() + KEEP - now) / 86400000)) : 0;
-                      return `<tr${done ? ' style="background:#f1f5f9"' : ""}><td class="l">${esc(m.name)}</td><td>${esc(tname(m))}</td><td class="${absent ? "" : "low"}">${absent ? "缺考" : fmt(m.score)}<br><small style="color:#64748b">${absent ? "補考算成績" : "補考一次"}</small></td><td>${esc(d)}</td>
+                      return `<tr data-stu="${esc(m.studentId)}" data-test="${esc(tname(m))}"${done ? ' style="background:#f1f5f9"' : ""}><td class="l">${esc(m.name)}</td><td>${esc(tname(m))}</td><td class="${absent ? "" : "low"}">${absent ? "缺考" : fmt(m.score)}<br><small style="color:#64748b">${absent ? "補考算成績" : "補考一次"}</small></td><td>${esc(d)}</td>
                         <td>${k && k.total ? `<span style="${low ? "color:#be123c;font-weight:700" : ""}">${k.completed}/${k.total}（${k.rate}%）</span>${low ? `<br><small>要先完成進度</small>` : ""}` : "—"}</td>
                         ${api.setPaper ? `<td><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" class="mk-paper" data-i="${mi}" ${m.paperAt ? "checked" : ""} style="width:20px;height:20px;accent-color:#16a34a"><small class="mk-paper-t" style="color:${m.paperAt ? "#15803d" : "#64748b"};font-weight:700">${m.paperAt ? "已發" : "未發"}</small></label>${m.paperAt ? `<br><small style="color:#64748b">${esc(new Date(m.paperAt).toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", timeZone: "Asia/Taipei" }))}</small>` : ""}</td>` : ""}
                         ${api.setMakeup ? `<td style="white-space:nowrap"><input type="number" class="mk-in" data-i="${mi}" value="${done ? (absent ? m.score : m.makeup) : ""}" min="0" max="100" step="0.5" inputmode="decimal" aria-label="${esc(m.name)}的補考成績" ${done ? "disabled" : ""} style="width:64px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px"><!-- 已輸入的分數先鎖住，按「修改」才能重新填寫 --><button class="ex-btn ${done ? "" : "pri "}sm mk-save" data-i="${mi}" data-locked="${done ? 1 : 0}">${done ? "修改" : "儲存"}</button>${done && api.clearMakeup ? `<button class="ex-btn sm mk-clear" data-i="${mi}" style="color:#b91c1c">取消</button>` : ""}${done ? `<br><small style="color:#64748b">已補考，${left} 天後移出名單</small>` : ""}</td>` : "<td></td>"}</tr>`; }).join("")}
@@ -6215,7 +6225,27 @@ window.ExamUI = (function () {
                   : `<div class="ex-card"><div class="ex-row ex-head"><h3>缺考與未達標總覽</h3><span class="ex-chip mute">0 項</span></div><p class="ex-muted">目前沒有缺考或未達標的項目。</p></div>`;
             }
         } catch (e) { console.warn("缺考總覽讀取失敗", e); }
+        const keepY = window.scrollY, keepS = box.querySelector(".mk-scroll-keep, .ex-scroll")?.scrollTop || 0;   // 重畫後留在原本的位置
         box.innerHTML = (mkCard || `<div class="ex-card">補考名單讀取失敗，請稍後再試。</div>`) + owedCard;
+        const mkSc = box.querySelector(".ex-scroll"); if (mkSc) mkSc.scrollTop = keepS;
+        window.scrollTo(window.scrollX, keepY);
+        const ff = box._mkf || (box._mkf = { stu: "", test: "" }), fs = box.querySelector(".mk-f-stu"), ft = box.querySelector(".mk-f-test");
+        const applyF = () => {
+            if (!fs) return;
+            let n = 0;
+            box.querySelectorAll("tr[data-stu]").forEach(tr => { const ok = (!ff.stu || tr.dataset.stu === ff.stu) && (!ff.test || tr.dataset.test === ff.test); tr.style.display = ok ? "" : "none"; if (ok) n++; });
+            box.querySelector(".mk-f-clr").style.display = ff.stu || ff.test ? "" : "none";
+            box.querySelector(".mk-f-n").textContent = ff.stu || ff.test ? `符合 ${n} 筆` : "";
+        };
+        if (fs) {
+            if (![...fs.options].some(o => o.value === ff.stu)) ff.stu = "";
+            if (![...ft.options].some(o => o.value === ff.test)) ff.test = "";
+            fs.value = ff.stu; ft.value = ff.test;
+            fs.addEventListener("change", () => { ff.stu = fs.value; applyF(); });
+            ft.addEventListener("change", () => { ff.test = ft.value; applyF(); });
+            box.querySelector(".mk-f-clr").addEventListener("click", () => { ff.stu = ff.test = ""; fs.value = ft.value = ""; applyF(); });
+            applyF();
+        }
         box.querySelectorAll(".mk-clear").forEach(btn => btn.addEventListener("click", async () => {
             const m = shown[+btn.dataset.i];
             const absent = m.kind === "absent";
@@ -6237,10 +6267,10 @@ window.ExamUI = (function () {
                 btn.dataset.locked = "0"; inp.disabled = false; btn.textContent = "儲存"; btn.classList.add("pri"); inp.focus(); inp.select(); return;
             }
             if (v === "" || isNaN(Number(v)) || Number(v) < 0 || Number(v) > 100) { alert(`請輸入 0～100 的補考成績`); inp.focus(); return; }
-            if (!confirm(`${m.name}　${tname(m)}\n補考成績：${Number(v)} 分\n\n補考只有一次。儲存後會先保留在名單 5 天，期間可以修改，確定嗎？`)) return;
             btn.disabled = true;
             try { await api.setMakeup(m, Number(v)); } catch (e) { btn.disabled = false; alert("儲存失敗：" + (e.message || e)); return; }
-            makeup(box, api);
+            await makeup(box, api);
+            miniToast(`已儲存：${m.name}　${tname(m)}　${Number(v)} 分`);
         }));
     }
 
