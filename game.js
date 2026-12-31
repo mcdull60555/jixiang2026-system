@@ -98,6 +98,7 @@
     const GIFT_ZERO = "請多努力完成進度";   // 上週完成度 0% 拿到 0 時的備註
     const GIFT_OPEN = false;   // 老師禮包：false＝只有 GM 能收（發給全班的按鈕停用）；使用者確認後改 true
     let justGift = null;   // 剛打開的禮包，提示幾秒就收掉
+    let launchShow = null;   // 正在提示開服禮寶箱的人（每台裝置只提示一次）
     let lastKey = "", lastAt = 0, busy = false, openSid = null, panel = "";   // panel＝角色視窗目前展開的區塊；openSid＝目前打開角色視窗的學生
 
     // 冒險日誌：給學生看的說明書。改遊戲規則時這裡要一起改
@@ -121,10 +122,10 @@
     };
 
     const giftText = g => g.coins || g.shards ? [g.coins ? `${g.coins} P` : "", g.shards ? `${g.shards} 片碎片` : ""].filter(Boolean).join("、") : `0　${GIFT_ZERO}`;
-    const giftLog = list => {
-        const got = (list || []).filter(g => g.opened);
+    const giftLog = (list, launch) => {
+        const got = (list || []).filter(g => g.opened).concat(launch ? [Object.assign({ name: "開服禮寶箱" }, launch)] : []);
         return `<p class="text-[11px] font-bold text-slate-600">💝 禮包紀錄<span class="font-normal text-slate-400">　打開過 ${got.length} 個</span></p>` + (got.length
-            ? got.map(g => `<div class="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-[11px]"><span class="min-w-0 flex-1"><span class="block font-bold text-slate-700">${escHtml_(g.name)}</span><span class="block text-[10px] text-slate-400">${escHtml_((g.date || "").slice(5))} 打開</span></span><span class="shrink-0 font-bold ${g.coins || g.shards ? "text-amber-700" : "text-rose-600"}">${giftText(g)}</span></div>`).join("")
+            ? got.map(g => `<div class="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-[11px]"><span class="min-w-0 flex-1"><span class="block font-bold text-slate-700">${escHtml_(g.name)}</span><span class="block text-[10px] text-slate-400">${g.date ? `${escHtml_(g.date.slice(5))} 領取` : ""}</span></span><span class="shrink-0 font-bold ${g.coins || g.shards ? "text-amber-700" : "text-rose-600"}">${giftText(g)}</span></div>`).join("")
             : `<p class="text-center text-[11px] text-slate-500">還沒有打開過禮包</p>`);
     };
 
@@ -405,7 +406,7 @@
                 <div class="text-center">${art(skin ? `skin-${skin}-${look}` : jobArt, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
                     ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
-                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("quest", "📋" + questDot, "週任務")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${side("gifts", "💝", "禮包紀錄")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
+                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("quest", "📋" + questDot, "週任務")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${GIFT_OPEN || real.gm ? side("gifts", "💝", "禮包紀錄") : ""}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div></div>`;
         const questRow = q => {
             const [icon, name, about] = QUESTS[q.key], done = q.have >= q.need;
@@ -498,6 +499,14 @@
         }).join("");
         const list = locked ? `<div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700"><p class="font-bold">拖欠中 ${d.overdue.length} 項</p>${d.overdue.slice(0, 5).map(t =>
             `<p>・${escHtml_(t.date.slice(5))} ${escHtml_(t.subject)} ${escHtml_(t.title)}${t.status === "待訂正" ? "（待訂正）" : ""}</p>`).join("")}${d.overdue.length > 5 ? "<p>…</p>" : ""}</div>` : "";
+        if ((GIFT_OPEN || real.gm) && real.gift && openSid === sid) {   // 打開角色畫面時提示一次，5 秒收起
+            let seen = false;
+            try { seen = !!localStorage.getItem("giftSeen-" + sid); localStorage.setItem("giftSeen-" + sid, "1"); } catch (_) { /* 不能存就每次提示 */ }
+            if (!seen) {
+                launchShow = sid;
+                setTimeout(() => { launchShow = null; document.getElementById("launchToast")?.remove(); }, 5000);
+            }
+        }
         if (box.parentElement !== document.body) document.body.appendChild(box);
         box.className = "fixed inset-0 z-[9000] bg-slate-900/60 overflow-y-auto p-3";
         box.innerHTML = `<div class="bg-white rounded-xl p-3 sm:p-4 shadow-xl space-y-3 max-w-md mx-auto">
@@ -517,7 +526,7 @@
                 ? `<div id="giftToast" class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 ${escHtml_(g.name)}</p><p>獲得 ${giftText(g)}</p></div>`
                 : `<div class="flex items-center gap-2 rounded-xl border-2 border-rose-400 bg-rose-50 p-2"><span class="text-3xl">🎁</span><span class="min-w-0 flex-1"><span class="block text-[10px] font-bold text-rose-600">老師送你一個禮包</span><span class="block text-sm font-black text-slate-700">${escHtml_(g.name)}</span></span><button type="button" data-gift="${g.id}" class="gameGift shrink-0 rounded-lg bg-rose-500 px-4 py-2 text-xs font-black text-white active:scale-95">打開</button></div>`).join("")}
             ${hero}
-            ${real.gift ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 開服禮寶箱</p><p>獲得 ${real.gift.shards} 片碎片、${real.gift.coins} P</p></div>` : ""}
+            ${real.gift && (!(GIFT_OPEN || real.gm) || launchShow === sid) ? `<div id="launchToast" class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 開服禮寶箱</p><p>獲得 ${real.gift.shards} 片碎片、${real.gift.coins} P</p></div>` : ""}
             ${(real.penalties || []).length ? `<div class="rounded-xl border border-rose-300 bg-rose-50 p-2 text-[11px] text-rose-700"><p class="font-bold">⚠️ 沒寫就送出，扣 ${real.penalties.reduce((n, p) => n + p.coins, 0)} P（最近 7 天）</p>${real.penalties.slice(0, 5).map(p => `<p>・${escHtml_(p.date.slice(5))} ${escHtml_(p.title)}　−${p.coins} P</p>`).join("")}</div>` : ""}
             <button type="button" data-panel="guide" class="gameMenu w-full rounded-xl border-2 border-white bg-amber-50 py-2 text-xs font-black text-amber-800 shadow-sm">📔 冒險日誌（玩法說明）</button>
             <div><div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500" style="width:${into()}%"></div></div><p class="text-[10px] text-slate-500 mt-1">經驗值 ${d.xpInto} / ${d.xpNeed}${d.level >= 10 && !d.job ? `　<b class="text-rose-600">未轉職不升級，經驗只拿一半</b>` : ""}</p></div>
@@ -530,7 +539,7 @@
             <div data-sec="skin" class="space-y-1">${skinPick}</div>
             <div data-sec="title" class="space-y-2">${titlePick}</div>
             <div data-sec="feat" class="space-y-2">${feats}</div>
-            <div data-sec="gifts" class="space-y-1">${giftLog(real.gifts)}</div>
+            <div data-sec="gifts" class="space-y-1">${GIFT_OPEN || real.gm ? giftLog(real.gifts, real.gm ? real.gift : real.launch) : ""}</div>
             <div data-sec="hidden">${showHidden ? hidSec : ""}</div>
             <div data-sec="book" class="space-y-3">${book}</div>
             <div data-sec="reward" class="space-y-2"><div class="rounded-lg bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-700">${(() => {
@@ -812,7 +821,7 @@
         const boost = box.querySelector(".trialBoost");
         if (boost) boost.onclick = () => { t.boost = true; draw(box, cls, real); };
         const reset = box.querySelector(".trialReset");
-        if (reset) reset.onclick = () => { delete trials[sid]; draw(box, cls, real); };
+        if (reset) reset.onclick = () => { try { localStorage.removeItem("giftSeen-" + sid); } catch (_) { /* 忽略 */ } delete trials[sid]; draw(box, cls, real); };
         box.querySelectorAll(".gmLv").forEach(b => b.onclick = () => { t.lv = Number(b.dataset.lv); draw(box, cls, real); });
         const late = box.querySelector(".gmLate");
         if (late) late.onclick = () => { t.late = !t.late; draw(box, cls, real); };
