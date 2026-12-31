@@ -132,9 +132,10 @@ $b$),
         || coalesce((select jsonb_agg(jsonb_build_object('week', private.game_day(x.opened_at), 'shards', x.shards, 'gift', true))
             from public.game_gift_shares x where x.student_id = p_student_id and x.opened_at is not null and x.shards > 0), '[]'),
     'gifts', coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'opened', x.opened_at is not null,
-            'coins', case when x.opened_at is not null then x.coins end, 'shards', case when x.opened_at is not null then x.shards end) order by g.id desc)
+            'coins', case when x.opened_at is not null then x.coins end, 'shards', case when x.opened_at is not null then x.shards end,
+            'date', private.game_day(x.opened_at)) order by g.id desc)
         from public.game_gift_shares x join public.game_gifts g on g.id = x.gift_id
-        where x.student_id = p_student_id and g.class_id = p_class and (x.opened_at is null or x.opened_at > now() - interval '3 days')), '[]'));$b$),
+        where x.student_id = p_student_id and (x.opened_at is not null or g.class_id = p_class)), '[]'));$b$),
     ('public.backup_data()', $a$'game_quest_claims', coalesce($a$,
       $b$'game_gifts', coalesce((select jsonb_agg(to_jsonb(x)) from public.game_gifts x), '[]'),
       'game_gift_shares', coalesce((select jsonb_agg(to_jsonb(x)) from public.game_gift_shares x), '[]'),

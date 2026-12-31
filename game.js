@@ -97,6 +97,7 @@
     const GM = "__gm";
     const GIFT_ZERO = "請多努力完成進度";   // 上週完成度 0% 拿到 0 時的備註
     const GIFT_OPEN = false;   // 老師禮包：false＝只有 GM 能收（發給全班的按鈕停用）；使用者確認後改 true
+    let justGift = null;   // 剛打開的禮包，提示幾秒就收掉
     let lastKey = "", lastAt = 0, busy = false, openSid = null, panel = "";   // panel＝角色視窗目前展開的區塊；openSid＝目前打開角色視窗的學生
 
     // 冒險日誌：給學生看的說明書。改遊戲規則時這裡要一起改
@@ -117,6 +118,14 @@
             page("🏆", "成就和稱號", ["達成成就後，要自己按「領取」才拿得到 P、稱號和攻擊加成。", "稱號的攻擊加成會累加，掛哪一個都一樣。"]) +
             page("🛒", "商城和實體點數", ["上週 KPI 100% 可以拿 500 點；最早完成的前三名另外加 300／200／100 點。", "有以前的作業沒補完，就不發點數。", "想在商城買東西，先把實體點數交給老師充值。", "角色第一次選好後，要換角色或職業需要用道具。", `點數可以換討伐幣：${SWAP_RATE} 點換 1 P，每週最多換 ${SWAP_CAP} P，換了不能換回。`]) +
             page("👕", "造型", ["用討伐幣 P 在商城購買，只改外觀，不加攻擊力。", "男生版和女生版要分開買，兩種都可以買。", "只能穿跟目前角色性別一樣的版本，在「換造型」更換。"]);
+    };
+
+    const giftText = g => g.coins || g.shards ? [g.coins ? `${g.coins} P` : "", g.shards ? `${g.shards} 片碎片` : ""].filter(Boolean).join("、") : `0　${GIFT_ZERO}`;
+    const giftLog = list => {
+        const got = (list || []).filter(g => g.opened);
+        return `<p class="text-[11px] font-bold text-slate-600">💝 禮包紀錄<span class="font-normal text-slate-400">　打開過 ${got.length} 個</span></p>` + (got.length
+            ? got.map(g => `<div class="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-[11px]"><span class="min-w-0 flex-1"><span class="block font-bold text-slate-700">${escHtml_(g.name)}</span><span class="block text-[10px] text-slate-400">${escHtml_((g.date || "").slice(5))} 打開</span></span><span class="shrink-0 font-bold ${g.coins || g.shards ? "text-amber-700" : "text-rose-600"}">${giftText(g)}</span></div>`).join("")
+            : `<p class="text-center text-[11px] text-slate-500">還沒有打開過禮包</p>`);
     };
 
     // 角色內容放在彈出視窗，點學生端頭像才打開
@@ -396,7 +405,7 @@
                 <div class="text-center">${art(skin ? `skin-${skin}-${look}` : jobArt, "h-36 w-full object-contain")}
                     ${title ? `<p class="text-xs font-bold text-slate-700 mt-1">【${title}】</p>` : ""}
                     ${titles.length ? `<button type="button" data-panel="title" class="gameMenu mt-1 rounded-full border border-white bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-600">🏅 換稱號</button>` : ""}</div>
-                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("quest", "📋" + questDot, "週任務")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
+                <div class="space-y-2">${side("boss", "👹", "週王", "")}${side("quest", "📋" + questDot, "週任務")}${side("feat", "🏆" + (waiting.length ? `<span class="absolute -top-1 -right-1 min-w-[1.1rem] rounded-full bg-rose-500 px-1 text-[11px] leading-[1.1rem] text-white">${waiting.length}</span>` : ""), "成就")}${side("gifts", "💝", "禮包紀錄")}${d.level >= 10 && !d.job ? side("job", "✨", "一轉", "!bg-amber-300 !border-amber-500") : ""}</div>
             </div></div>`;
         const questRow = q => {
             const [icon, name, about] = QUESTS[q.key], done = q.have >= q.need;
@@ -504,8 +513,8 @@
             ${waiting.length ? `<button type="button" class="gameGoFeat w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🎉 有 ${waiting.length} 個成就可以領取！點我去領</button>` : ""}
             ${canUnlock ? `<button type="button" class="gameGoBook w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🔓 碎片湊滿了！可以解鎖新怪物</button>` : ""}
             ${showHidden ? `<button type="button" class="gameGoHidden w-full rounded-xl border-2 border-violet-400 bg-violet-100 py-2 text-xs font-black text-violet-700">✨ 隱藏王挑戰${run ? "進行中" : ready.length ? "　碎片滿了，去解鎖" : tickets.length ? "開啟了！" : ""}</button>` : ""}
-            ${(real.gifts || []).map(g => g.opened
-                ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 ${escHtml_(g.name)}</p><p>${g.coins || g.shards ? `獲得 ${[g.coins ? `${g.coins} P` : "", g.shards ? `${g.shards} 片碎片` : ""].filter(Boolean).join("、")}` : `獲得 0　${GIFT_ZERO}`}</p></div>`
+            ${(real.gifts || []).filter(g => !g.opened || String(g.id) === justGift).map(g => g.opened
+                ? `<div id="giftToast" class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 ${escHtml_(g.name)}</p><p>獲得 ${giftText(g)}</p></div>`
                 : `<div class="flex items-center gap-2 rounded-xl border-2 border-rose-400 bg-rose-50 p-2"><span class="text-3xl">🎁</span><span class="min-w-0 flex-1"><span class="block text-[10px] font-bold text-rose-600">老師送你一個禮包</span><span class="block text-sm font-black text-slate-700">${escHtml_(g.name)}</span></span><button type="button" data-gift="${g.id}" class="gameGift shrink-0 rounded-lg bg-rose-500 px-4 py-2 text-xs font-black text-white active:scale-95">打開</button></div>`).join("")}
             ${hero}
             ${real.gift ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 開服禮寶箱</p><p>獲得 ${real.gift.shards} 片碎片、${real.gift.coins} P</p></div>` : ""}
@@ -521,6 +530,7 @@
             <div data-sec="skin" class="space-y-1">${skinPick}</div>
             <div data-sec="title" class="space-y-2">${titlePick}</div>
             <div data-sec="feat" class="space-y-2">${feats}</div>
+            <div data-sec="gifts" class="space-y-1">${giftLog(real.gifts)}</div>
             <div data-sec="hidden">${showHidden ? hidSec : ""}</div>
             <div data-sec="book" class="space-y-3">${book}</div>
             <div data-sec="reward" class="space-y-2"><div class="rounded-lg bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-700">${(() => {
@@ -640,12 +650,19 @@
             (t.quests || (t.quests = [])).push(b.dataset.week + b.dataset.key);   // 試玩不存檔
             draw(box, cls, real);
         });
-        box.querySelectorAll(".gameGift").forEach(b => b.onclick = () => {
-            if (!isTeacherLoggedIn) return shopCall("game_gift_open", { p_class: cls, p_gift: Number(b.dataset.gift) }, b);
+        const fadeGift = () => setTimeout(() => { justGift = null; document.getElementById("giftToast")?.remove(); }, 5000);
+        box.querySelectorAll(".gameGift").forEach(b => b.onclick = async () => {
+            if (!isTeacherLoggedIn) {
+                justGift = b.dataset.gift;
+                await shopCall("game_gift_open", { p_class: cls, p_gift: Number(b.dataset.gift) }, b);
+                return fadeGift();
+            }
             if (!real.gm) return alert("禮包要學生本人才能打開");
             const g = t.gifts.find(x => String(x.id) === b.dataset.gift);
             g.opened = true; g.date = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
+            justGift = b.dataset.gift;
             draw(box, cls, real);
+            fadeGift();
         });
         box.querySelectorAll(".gameRank").forEach(b => b.onclick = () => shopCall("game_rank_claim", { p_class: cls, p_week: b.dataset.week }, b));
         box.querySelectorAll(".gameQty").forEach(input => {
@@ -916,7 +933,7 @@
                 const [split, saved] = [await sb.rpc("game_gift_preview", { p_coins: v.coins, p_shards: v.shards }), await sb.rpc("game_gm_load")];
                 if (split.error || saved.error) return alert("試算失敗：" + (split.error || saved.error).message);
                 const gm = trials[GM] = Object.assign(gmFresh(), saved.data || {}), one = split.data[0];   // GM 拿最高的那一份
-                gm.gifts = (gm.gifts || []).slice(-4).concat({ id: Date.now(), name: v.name, coins: one.coins, shards: one.shards, opened: false });
+                gm.gifts = (gm.gifts || []).slice(-29).concat({ id: Date.now(), name: v.name, coins: one.coins, shards: one.shards, opened: false });
                 gmSave();
                 q(".gfPreview").innerHTML = `<p class="text-[11px] font-bold text-emerald-700">✓ 已送一份到 GM 角色（到「🛠️ GM」打開看看）。下面是試算，沒有發給學生：</p>${rows(split.data)}`;
             } finally { btn.disabled = false; }
