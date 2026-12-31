@@ -96,7 +96,7 @@
     const MULTS = [[15, 1.3], [10, 1.2], [5, 1.1]];   // 要跟 sql/phase_s_balance.sql 的 game_mult 一致
     const GM = "__gm";
     const GIFT_ZERO = "請多努力完成進度";   // 上週完成度 0% 拿到 0 時的備註
-    const GIFT_OPEN = false;   // 老師禮包：false＝只有 GM 能收（發給全班的按鈕停用）；使用者確認後改 true
+    const GIFT_OPEN = true;   // 老師禮包：2027-01-01 開放給學生（改回 false＝只有 GM 看得到、不能發給全班）
     let justGift = null;   // 剛打開的禮包，提示幾秒就收掉
     let launchShow = null;   // 正在提示開服禮寶箱的人（每台裝置只提示一次）
     let lastKey = "", lastAt = 0, busy = false, openSid = null, panel = "";   // panel＝角色視窗目前展開的區塊；openSid＝目前打開角色視窗的學生
