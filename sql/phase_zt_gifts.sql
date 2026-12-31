@@ -20,7 +20,7 @@ alter table public.game_gifts enable row level security;
 alter table public.game_gift_shares enable row level security;
 revoke all on public.game_gifts, public.game_gift_shares from anon, authenticated;
 
--- 分配：每人每種至少 1，剩下的依上週表現（完成項目數 × 完成率，週二前完成）× 0.8～1.2 隨機比例分，加總剛好等於總數
+-- 分配：上週完成 0% 的拿 0；其他人每種至少 1（上週沒有派發的拿 1 起），剩下的依上週表現（完成項目數 × 完成率，週二前完成）× 0.8～1.2 隨機比例分，加總剛好等於總數
 create or replace function private.game_gift_split(p_class text, p_coins int, p_shards int)
 returns table(student_id text, name text, done int, total int, coins int, shards int)
 language sql volatile set search_path to '' as $$
@@ -35,33 +35,36 @@ language sql volatile set search_path to '' as $$
     left join public.game_tasks t on t.student_id = cs.student_id and t.class_id = cs.class_id and t.date between w.mon and w.mon + 6
     where cs.class_id = p_class
     group by cs.student_id, s.name),
-  weighted as (select b.*, coalesce(b.done::numeric * b.done / nullif(b.total, 0), 0) * (0.8 + random() * 0.4)::numeric as wt from base b),
-  norm as (select x.*, case when sum(x.wt) over () = 0 then 1 else x.wt end as v from weighted x),
-  part as (select n.*, n.v / sum(n.v) over () as p, count(*) over () as cnt from norm n),
+  weighted as (select b.*, not (b.total > 0 and b.done = 0) as elig,
+      coalesce(b.done::numeric * b.done / nullif(b.total, 0), 0) * (0.8 + random() * 0.4)::numeric as wt from base b),
+  norm as (select x.*, case when not x.elig then 0 when sum(x.wt) over () = 0 then 1 else x.wt end as v from weighted x),
+  part as (select n.*, coalesce(n.v / nullif(sum(n.v) over (), 0), 0) as p, count(*) filter (where n.elig) over () as cnt from norm n),
   raw as (select part.*, greatest(p_coins - cnt, 0) * p as rc, greatest(p_shards - cnt, 0) * p as rs from part),
   ranked as (select raw.*,
-      row_number() over (order by rc - floor(rc) desc, random()) as kc,
-      row_number() over (order by rs - floor(rs) desc, random()) as ks,
+      row_number() over (order by rc - floor(rc) desc, elig desc, random()) as kc,
+      row_number() over (order by rs - floor(rs) desc, elig desc, random()) as ks,
       greatest(p_coins - cnt, 0) - sum(floor(rc)) over () as lc,
       greatest(p_shards - cnt, 0) - sum(floor(rs)) over () as ls
     from raw)
   select student_id, name, done, total,
-    case when p_coins > 0 then 1 + floor(rc)::int + (kc <= lc)::int else 0 end,
-    case when p_shards > 0 then 1 + floor(rs)::int + (ks <= ls)::int else 0 end
+    case when elig and p_coins > 0 then 1 + floor(rc)::int + (kc <= lc)::int else 0 end,
+    case when elig and p_shards > 0 then 1 + floor(rs)::int + (ks <= ls)::int else 0 end
   from ranked $$;
 
 create or replace function private.game_gift_check(p_class text, p_coins int, p_shards int) returns void
 language plpgsql set search_path to '' as $$
-declare n int;
+declare n int; m int;
 begin
   if p_class is null or not coalesce((select private.is_teacher()), false) then raise exception 'not allowed' using errcode = '42501'; end if;
   select count(*) into n from public.class_students where class_id = p_class;
+  -- m＝拿得到的人數（上週有派發但完成 0 項的不算）
+  select count(*) into m from private.game_gift_split(p_class, 1, 1) x where x.coins > 0;
   if n = 0 then raise exception '班級沒有學生'; end if;
   if p_coins is null or p_shards is null or p_coins < 0 or p_shards < 0 or p_coins > 100000 or p_shards > 10000 or p_coins + p_shards = 0 then
     raise exception '請輸入討伐幣或碎片的總數';
   end if;
-  if (p_coins > 0 and p_coins < n) or (p_shards > 0 and p_shards < n) then
-    raise exception '總數至少要 %（班上 % 人，每人至少 1）', n, n;
+  if (p_coins > 0 and p_coins < m) or (p_shards > 0 and p_shards < m) then
+    raise exception '總數至少要 %（有 % 人拿得到，每人至少 1）', m, m;
   end if;
 end $$;
 

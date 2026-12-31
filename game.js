@@ -95,6 +95,7 @@
     const shardsOf = c => c && c.shards != null ? c.shards : c && c.total ? Math.round(WEEK_MAX * c.done / c.total) : 0;
     const MULTS = [[15, 1.3], [10, 1.2], [5, 1.1]];   // 要跟 sql/phase_s_balance.sql 的 game_mult 一致
     const GM = "__gm";
+    const GIFT_ZERO = "請多努力完成進度";   // 上週完成度 0% 拿到 0 時的備註
     const GIFT_OPEN = false;   // 老師禮包：false＝只有 GM 能收（發給全班的按鈕停用）；使用者確認後改 true
     let lastKey = "", lastAt = 0, busy = false, openSid = null, panel = "";   // panel＝角色視窗目前展開的區塊；openSid＝目前打開角色視窗的學生
 
@@ -111,7 +112,7 @@
             page("🛡️", "裝備（用討伐幣 P 買）", [...GEAR.map(([lv, , name, price, atk]) => `${name}：Lv.${lv} 開放，${price} P，攻擊 +${atk}%`)]) +
             page("📖", "怪物圖鑑", ["每個月有 4 隻週王，寶箱會給當月的怪物碎片。", `湊滿 ${NEED} 片，按「解鎖」就能收進圖鑑；集滿一個月的 4 隻有稱號可以領。`, "多出來的碎片，可以用轉換器變成萬用碎片，補以前月份不夠的部分。"]) +
             page("✨", "隱藏王", ["每領到一個稀有、史詩或傳說稱號，可以單人挑戰 1 次。", "按攻擊會一次打完；王會回擊，你的血歸零就結束。王的血量會保留到下次。", `打倒才掉 1～3 片碎片，湊滿 ${HIDDEN_NEED} 片解鎖，得 200 P、攻擊 +3%。`, "每打倒一次，下一隻的血量會變多。", "每個月第 5 週是全班一起打隱藏王，打倒後開寶箱可多拿 1～5 片。"]) +
-            (GIFT_OPEN ? page("💝", "老師禮包", ["老師有時會發禮包，打開角色畫面就看得到，按「打開」領取。", "裡面是討伐幣或當月怪物碎片，上週作業完成越好，通常拿得越多，最少也有 1。"]) : "") +
+            (GIFT_OPEN ? page("💝", "老師禮包", ["老師有時會發禮包，打開角色畫面就看得到，按「打開」領取。", "裡面是討伐幣或當月怪物碎片，上週作業完成越好，通常拿得越多；完成度 0% 拿不到。"]) : "") +
             page("📋", "每週任務", [...Object.values(QUESTS).map(([, name, about]) => `${name}：${about}`), "每個任務 5 P，完成後要自己按「領」。", "每週二早上換新任務（週一還是上週的）；週二當天，上週完成沒領的還可以補領。", "「準時達人」看老師審核通過的時間；「今日事今日畢」看你送出審核的時間。", "被退回待訂正的，隔一個上課日內補完重新送出，一樣算。", "還沒寫完就送出、被老師改成「未完成」的，那次送出不算，每項再扣 5 P（最多扣到 0）。"]) +
             page("🏆", "成就和稱號", ["達成成就後，要自己按「領取」才拿得到 P、稱號和攻擊加成。", "稱號的攻擊加成會累加，掛哪一個都一樣。"]) +
             page("🛒", "商城和實體點數", ["上週 KPI 100% 可以拿 500 點；最早完成的前三名另外加 300／200／100 點。", "有以前的作業沒補完，就不發點數。", "想在商城買東西，先把實體點數交給老師充值。", "角色第一次選好後，要換角色或職業需要用道具。", `點數可以換討伐幣：${SWAP_RATE} 點換 1 P，每週最多換 ${SWAP_CAP} P，換了不能換回。`]) +
@@ -504,7 +505,7 @@
             ${canUnlock ? `<button type="button" class="gameGoBook w-full rounded-xl border-2 border-amber-400 bg-amber-100 py-2 text-xs font-black text-amber-700">🔓 碎片湊滿了！可以解鎖新怪物</button>` : ""}
             ${showHidden ? `<button type="button" class="gameGoHidden w-full rounded-xl border-2 border-violet-400 bg-violet-100 py-2 text-xs font-black text-violet-700">✨ 隱藏王挑戰${run ? "進行中" : ready.length ? "　碎片滿了，去解鎖" : tickets.length ? "開啟了！" : ""}</button>` : ""}
             ${(real.gifts || []).map(g => g.opened
-                ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 ${escHtml_(g.name)}</p><p>獲得 ${[g.coins ? `${g.coins} P` : "", g.shards ? `${g.shards} 片碎片` : ""].filter(Boolean).join("、")}</p></div>`
+                ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 ${escHtml_(g.name)}</p><p>${g.coins || g.shards ? `獲得 ${[g.coins ? `${g.coins} P` : "", g.shards ? `${g.shards} 片碎片` : ""].filter(Boolean).join("、")}` : `獲得 0　${GIFT_ZERO}`}</p></div>`
                 : `<div class="flex items-center gap-2 rounded-xl border-2 border-rose-400 bg-rose-50 p-2"><span class="text-3xl">🎁</span><span class="min-w-0 flex-1"><span class="block text-[10px] font-bold text-rose-600">老師送你一個禮包</span><span class="block text-sm font-black text-slate-700">${escHtml_(g.name)}</span></span><button type="button" data-gift="${g.id}" class="gameGift shrink-0 rounded-lg bg-rose-500 px-4 py-2 text-xs font-black text-white active:scale-95">打開</button></div>`).join("")}
             ${hero}
             ${real.gift ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-2 text-center text-xs text-amber-800"><p class="font-black">🎁 開服禮寶箱</p><p>獲得 ${real.gift.shards} 片碎片、${real.gift.coins} P</p></div>` : ""}
@@ -866,7 +867,7 @@
                 <p class="text-sm font-bold text-slate-800">🎁 發送禮包</p>
                 ${field("gfName", "禮包名稱", `type="text" maxlength="30" placeholder="例如：新年禮包"`)}
                 <div class="grid grid-cols-2 gap-2">${field("gfCoins", "討伐幣總數（P）", `type="number" inputmode="numeric" min="0" step="1" placeholder="不送留空"`)}${field("gfShards", "碎片總數（片）", `type="number" inputmode="numeric" min="0" step="1" placeholder="不送留空"`)}</div>
-                <p class="text-[10px] text-slate-500">總數會分給全班：每人至少 1，其餘看上週作業完成狀況（完成越多、完成率越高分越多，再加一點隨機）。有送的獎勵，總數不能少於班級人數。碎片算在打開當月。</p>
+                <p class="text-[10px] text-slate-500">總數依上週作業完成狀況分配（完成越多、完成率越高分越多，再加一點隨機）。完成度 0% 拿 0 並顯示「${GIFT_ZERO}」，其他人至少 1。有送的獎勵，總數不能少於拿得到的人數。碎片算在打開當月。</p>
                 <button type="button" class="gfTest w-full rounded-lg bg-indigo-600 py-2 text-xs font-bold text-white">🛠️ 試算分配，並送一份到 GM 角色</button>
                 <button type="button" class="gfSend w-full rounded-lg py-2 text-xs font-bold ${GIFT_OPEN ? "bg-rose-500 text-white" : "bg-slate-100 text-slate-400"}" ${GIFT_OPEN ? "" : "disabled"}>📤 發給全班${GIFT_OPEN ? "" : "（測試中，確認後開放）"}</button>
                 <div class="gfPreview"></div>
@@ -879,7 +880,7 @@
             return true;
         };
         const amounts = r => [r.coins ? `${r.coins} P` : "", r.shards ? `${r.shards} 片` : ""].filter(Boolean).join("＋");
-        const rows = list => list.map(r => `<p class="flex justify-between gap-2 border-t border-slate-100 py-0.5 text-[11px]"><span class="min-w-0 truncate font-bold text-slate-700">${escHtml_(r.name)}<span class="font-normal text-slate-400">${r.total === undefined ? (r.opened ? "　已打開" : "　未打開") : `　上週 ${r.done}/${r.total}`}</span></span><span class="shrink-0 font-bold text-amber-700">${amounts(r)}</span></p>`).join("");
+        const rows = list => list.map(r => `<p class="flex justify-between gap-2 border-t border-slate-100 py-0.5 text-[11px]"><span class="min-w-0 truncate font-bold text-slate-700">${escHtml_(r.name)}<span class="font-normal text-slate-400">${r.total === undefined ? (r.opened ? "　已打開" : "　未打開") : `　上週 ${r.done}/${r.total}`}</span></span><span class="shrink-0 font-bold ${amounts(r) ? "text-amber-700" : "text-rose-600"}">${amounts(r) || `0　${GIFT_ZERO}`}</span></p>`).join("");
         const history = data => q(".gfList").innerHTML = data.map(g => `<details class="rounded-xl border border-slate-200 bg-white p-3"><summary class="cursor-pointer text-xs font-bold text-slate-700">🎁 ${escHtml_(g.name)}　${amounts(g)}<span class="font-normal text-slate-400">　${g.date.slice(5)}・已打開 ${(g.list || []).filter(x => x.opened).length}/${(g.list || []).length}</span></summary><div class="mt-1">${rows(g.list || [])}</div></details>`).join("");
         box.reload = async () => {
             const { data, error } = await sb.rpc("game_gift_list");
