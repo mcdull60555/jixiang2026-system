@@ -867,7 +867,8 @@
                 <p class="text-sm font-bold text-slate-800">🎁 發送禮包</p>
                 ${field("gfName", "禮包名稱", `type="text" maxlength="30" placeholder="例如：新年禮包"`)}
                 <div class="grid grid-cols-2 gap-2">${field("gfCoins", "討伐幣總數（P）", `type="number" inputmode="numeric" min="0" step="1" placeholder="不送留空"`)}${field("gfShards", "碎片總數（片）", `type="number" inputmode="numeric" min="0" step="1" placeholder="不送留空"`)}</div>
-                <p class="text-[10px] text-slate-500">總數依上週作業完成狀況分配（完成越多、完成率越高分越多，再加一點隨機）。完成度 0% 拿 0 並顯示「${GIFT_ZERO}」，其他人至少 1。有送的獎勵，總數不能少於拿得到的人數。碎片算在打開當月。</p>
+                <p class="text-[10px] text-slate-500">總數依上週作業完成度分配（不隨機）：完成度越高分越多，一樣就拿一樣多，除不盡的零頭不發。完成度 0% 拿 0 並顯示「${GIFT_ZERO}」，其他人至少 1。有送的獎勵，總數不能少於拿得到的人數。碎片算在打開當月。</p>
+                <p class="gfHint hidden rounded-lg bg-amber-50 border border-amber-200 px-2 py-1.5 text-xs font-bold text-amber-800"></p>
                 <button type="button" class="gfTest w-full rounded-lg bg-indigo-600 py-2 text-xs font-bold text-white">🛠️ 試算分配，並送一份到 GM 角色</button>
                 <button type="button" class="gfSend w-full rounded-lg py-2 text-xs font-bold ${GIFT_OPEN ? "bg-rose-500 text-white" : "bg-slate-100 text-slate-400"}" ${GIFT_OPEN ? "" : "disabled"}>📤 發給全班${GIFT_OPEN ? "" : "（測試中，確認後開放）"}</button>
                 <div class="gfPreview"></div>
@@ -886,6 +887,26 @@
             const { data, error } = await sb.rpc("game_gift_list");
             if (error) console.warn("game_gift_list", error.message); else history(data);
         };
+        // 輸入總數時提示每人最多分到多少（只試算，不寫入）
+        let hintNo = 0, hintTimer;
+        const hint = () => {
+            const no = ++hintNo, el = q(".gfHint"), v = input();
+            clearTimeout(hintTimer);
+            el.classList.add("hidden");
+            if (![v.coins, v.shards].every(n => Number.isInteger(n) && n >= 0) || !(v.coins + v.shards)) return;
+            hintTimer = setTimeout(async () => {
+                const { data, error } = await sb.rpc("game_gift_preview", { p_coins: v.coins, p_shards: v.shards });
+                if (no !== hintNo) return;   // 打字中，舊結果不用
+                el.classList.remove("hidden");
+                if (error) return el.textContent = error.message;
+                const part = (k, unit, total) => {
+                    const max = Math.max(...data.map(r => r[k]));
+                    return `每人最多 ${max} ${unit}（${data.filter(r => r[k] === max).length} 人），實際發出 ${data.reduce((n, r) => n + r[k], 0)}／${total} ${unit}`;
+                };
+                el.innerHTML = [v.coins ? part("coins", "P", v.coins) : "", v.shards ? part("shards", "片", v.shards) : ""].filter(Boolean).join("<br>");
+            }, 500);
+        };
+        q(".gfCoins").oninput = q(".gfShards").oninput = hint;
         q(".gfTest").onclick = async ev => {
             const v = input(), btn = ev.currentTarget;
             if (!valid(v)) return;
@@ -894,7 +915,7 @@
                 await gmQueue;
                 const [split, saved] = [await sb.rpc("game_gift_preview", { p_coins: v.coins, p_shards: v.shards }), await sb.rpc("game_gm_load")];
                 if (split.error || saved.error) return alert("試算失敗：" + (split.error || saved.error).message);
-                const gm = trials[GM] = Object.assign(gmFresh(), saved.data || {}), one = split.data[Math.floor(Math.random() * split.data.length)];
+                const gm = trials[GM] = Object.assign(gmFresh(), saved.data || {}), one = split.data[0];   // GM 拿最高的那一份
                 gm.gifts = (gm.gifts || []).slice(-4).concat({ id: Date.now(), name: v.name, coins: one.coins, shards: one.shards, opened: false });
                 gmSave();
                 q(".gfPreview").innerHTML = `<p class="text-[11px] font-bold text-emerald-700">✓ 已送一份到 GM 角色（到「🛠️ GM」打開看看）。下面是試算，沒有發給學生：</p>${rows(split.data)}`;
@@ -909,6 +930,7 @@
             if (error) return alert("發送失敗：" + error.message);
             q(".gfName").value = q(".gfCoins").value = q(".gfShards").value = "";
             q(".gfPreview").innerHTML = "";
+            hint();
             history(data); alert("已發送");
         };
         return box;

@@ -20,7 +20,7 @@ alter table public.game_gifts enable row level security;
 alter table public.game_gift_shares enable row level security;
 revoke all on public.game_gifts, public.game_gift_shares from anon, authenticated;
 
--- 分配：上週完成 0% 的拿 0；其他人每種至少 1（上週沒有派發的拿 1 起），剩下的依上週表現（完成項目數 × 完成率，週二前完成）× 0.8～1.2 隨機比例分，加總剛好等於總數
+-- 分配（不隨機）：上週完成度 0% 拿 0；其他人 1 起，其餘按完成度比例分、小數捨去，所以完成度一樣拿一樣多（加總可能略少於總數）
 create or replace function private.game_gift_split(p_class text, p_coins int, p_shards int)
 returns table(student_id text, name text, done int, total int, coins int, shards int)
 language sql volatile set search_path to '' as $$
@@ -36,20 +36,13 @@ language sql volatile set search_path to '' as $$
     where cs.class_id = p_class
     group by cs.student_id, s.name),
   weighted as (select b.*, not (b.total > 0 and b.done = 0) as elig,
-      coalesce(b.done::numeric * b.done / nullif(b.total, 0), 0) * (0.8 + random() * 0.4)::numeric as wt from base b),
+      coalesce(b.done::numeric / nullif(b.total, 0), 0) as wt from base b),
   norm as (select x.*, case when not x.elig then 0 when sum(x.wt) over () = 0 then 1 else x.wt end as v from weighted x),
-  part as (select n.*, coalesce(n.v / nullif(sum(n.v) over (), 0), 0) as p, count(*) filter (where n.elig) over () as cnt from norm n),
-  raw as (select part.*, greatest(p_coins - cnt, 0) * p as rc, greatest(p_shards - cnt, 0) * p as rs from part),
-  ranked as (select raw.*,
-      row_number() over (order by rc - floor(rc) desc, elig desc, random()) as kc,
-      row_number() over (order by rs - floor(rs) desc, elig desc, random()) as ks,
-      greatest(p_coins - cnt, 0) - sum(floor(rc)) over () as lc,
-      greatest(p_shards - cnt, 0) - sum(floor(rs)) over () as ls
-    from raw)
+  part as (select n.*, sum(n.v) over () as sv, count(*) filter (where n.elig) over () as cnt from norm n)
   select student_id, name, done, total,
-    case when elig and p_coins > 0 then 1 + floor(rc)::int + (kc <= lc)::int else 0 end,
-    case when elig and p_shards > 0 then 1 + floor(rs)::int + (ks <= ls)::int else 0 end
-  from ranked $$;
+    case when elig and p_coins > 0 then 1 + floor(greatest(p_coins - cnt, 0) * v / nullif(sv, 0) + 0.000001)::int else 0 end,
+    case when elig and p_shards > 0 then 1 + floor(greatest(p_shards - cnt, 0) * v / nullif(sv, 0) + 0.000001)::int else 0 end
+  from part $$;
 
 create or replace function private.game_gift_check(p_class text, p_coins int, p_shards int) returns void
 language plpgsql set search_path to '' as $$
